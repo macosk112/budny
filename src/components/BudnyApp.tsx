@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import type { BootstrapPayload, WalletCard } from "@/lib/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { BootstrapPayload, CapStatus, CurrencyValuation, UserStrategy, WalletCard } from "@/lib/types";
 import { CardZoomModal } from "./CardZoomModal";
 import { GreetingSplash } from "./GreetingSplash";
 import {
@@ -19,6 +19,34 @@ const CACHE_KEY = "budny_neon_cache_v1";
 
 type TabId = "pick" | "cards" | "strategy" | "guide";
 
+function saveCache(data: BootstrapPayload) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readCache(): BootstrapPayload | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? (JSON.parse(raw) as BootstrapPayload) : null;
+  } catch {
+    return null;
+  }
+}
+
+function getPeriodKey(resetPeriod: string): string {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(now.getUTCDate()).padStart(2, "0");
+  if (resetPeriod === "DAILY") return `${y}-${m}-${d}`;
+  if (resetPeriod === "YEARLY") return `${y}`;
+  if (resetPeriod === "CAMPAIGN") return "CAMPAIGN";
+  return `${y}-${m}`;
+}
+
 export function BudnyApp() {
   const [payload, setPayload] = useState<BootstrapPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -28,16 +56,32 @@ export function BudnyApp() {
   const [zoomedCard, setZoomedCard] = useState<WalletCard | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  const payloadRef = useRef<BootstrapPayload | null>(null);
+  payloadRef.current = payload;
+
+  const toastTimerRef = useRef<number | null>(null);
+  const cardDebounceRef = useRef<Record<number, number>>({});
+  const cardPendingPatchRef = useRef<Record<number, Record<string, unknown>>>({});
+  const strategyDebounceRef = useRef<number | null>(null);
+  const strategyPendingPatchRef = useRef<Record<string, unknown>>({});
+
   const showToast = useCallback((message: string) => {
     setToast(message);
-    window.setTimeout(() => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
-    }, 2000);
+    }, 1800);
   }, []);
 
   const fetchBootstrap = useCallback(async () => {
-    setLoading(true);
     setErrorMsg(null);
+    const cached = readCache();
+    if (cached && !payloadRef.current) {
+      setPayload(cached);
+    }
+
     try {
       const res = await fetch("/api/budny/bootstrap", { cache: "no-store" });
       if (!res.ok) {
@@ -46,21 +90,9 @@ export function BudnyApp() {
       const data = (await res.json()) as BootstrapPayload;
       setPayload(data);
       setOfflineFallback(false);
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(data));
-      } catch {
-        // Ignore storage quota errors
-      }
+      saveCache(data);
     } catch (err) {
-      let cached: BootstrapPayload | null = null;
-      try {
-        const raw = localStorage.getItem(CACHE_KEY);
-        if (raw) cached = JSON.parse(raw) as BootstrapPayload;
-      } catch {
-        cached = null;
-      }
-      if (cached) {
-        setPayload(cached);
+      if (cached || payloadRef.current) {
         setOfflineFallback(true);
       } else {
         setErrorMsg(
@@ -76,21 +108,107 @@ export function BudnyApp() {
     fetchBootstrap();
   }, [fetchBootstrap]);
 
+  // Preload card face images during the ~1s greeting screen into browser cache
+  useEffect(() => {
+    if (!payload || !payload.user.ui_preferences.use_web_images) return;
+    for (const card of payload.wallet) {
+      if (card.effective_image_url) {
+        const img = new window.Image();
+        img.referrerPolicy = "no-referrer";
+        img.src = card.effective_image_url;
+      }
+    }
+  }, [payload?.wallet, payload?.user.ui_preferences.use_web_images]);
+
+  const applyOptimistic = useCallback(
+    (updater: (prev: BootstrapPayload) => BootstrapPayload): BootstrapPayload | null => {
+      const previous = payloadRef.current;
+      if (!previous) return null;
+      const next = updater(previous);
+      payloadRef.current = next;
+      setPayload(next);
+      saveCache(next);
+      return previous;
+    },
+    []
+  );
+
+  async function persistCardPatch(
+    userCardId: number,
+    patch: Record<string, unknown>,
+    previous: BootstrapPayload | null
+  ) {
+    try {
+      const res = await fetch("/api/budny/cards", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_card_id: userCardId, ...patch }),
+      });
+      if (!res.ok) throw new Error("Save failed");
+    } catch {
+      if (previous) {
+        setPayload(previous);
+        saveCache(previous);
+      }
+      showToast("บันทึกข้อมูลบัตรไม่สำเร็จ");
+    }
+  }
+
   async function handleUpdateCard(
     userCardId: number,
     patch: Record<string, unknown>
   ) {
-    const res = await fetch("/api/budny/cards", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user_card_id: userCardId, ...patch }),
-    });
-    if (!res.ok) {
-      showToast("บันทึกข้อมูลบัตรไม่สำเร็จ");
+    const previous = applyOptimistic((prev) => ({
+      ...prev,
+      wallet: prev.wallet.map((card) => {
+        if (card.user_card_id !== userCardId) return card;
+        const updated: WalletCard = { ...card, ...patch } as WalletCard;
+        if (patch.ytd_spend_thb !== undefined && card.waiver_spend_target) {
+          updated.remaining_waiver_spend_thb = Math.max(
+            0,
+            card.waiver_spend_target - Number(patch.ytd_spend_thb)
+          );
+        }
+        if (patch.ytd_tx_count !== undefined && card.waiver_tx_target) {
+          updated.remaining_waiver_tx_count = Math.max(
+            0,
+            card.waiver_tx_target - Number(patch.ytd_tx_count)
+          );
+        }
+        if (patch.selected_category_id !== undefined) {
+          const cat = prev.categories.find((c) => c.id === patch.selected_category_id);
+          updated.selected_category_code = cat?.code ?? null;
+          updated.selected_category_name = cat?.name ?? null;
+        }
+        if (patch.custom_image_url !== undefined) {
+          updated.effective_image_url =
+            (patch.custom_image_url as string | null) ?? card.effective_image_url;
+        }
+        return updated;
+      }),
+    }));
+
+    const isCounterOnly =
+      Object.keys(patch).every((k) => k === "ytd_spend_thb" || k === "ytd_tx_count");
+
+    if (isCounterOnly) {
+      cardPendingPatchRef.current[userCardId] = {
+        ...(cardPendingPatchRef.current[userCardId] ?? {}),
+        ...patch,
+      };
+      if (cardDebounceRef.current[userCardId]) {
+        window.clearTimeout(cardDebounceRef.current[userCardId]);
+      }
+      cardDebounceRef.current[userCardId] = window.setTimeout(() => {
+        const merged = cardPendingPatchRef.current[userCardId];
+        delete cardPendingPatchRef.current[userCardId];
+        void persistCardPatch(userCardId, merged, previous);
+      }, 350);
       return;
     }
-    await fetchBootstrap();
+
     showToast("อัปเดตบัตรแล้ว");
+    void persistCardPatch(userCardId, patch, previous);
   }
 
   async function handleToggleCapFull(
@@ -98,21 +216,66 @@ export function BudnyApp() {
     capGroupId: number,
     isCapFull: boolean
   ) {
-    const res = await fetch("/api/budny/caps", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const previous = applyOptimistic((prev) => {
+      const existing = prev.capStatuses.find(
+        (cs) => cs.user_card_id === userCardId && cs.cap_group_id === capGroupId
+      );
+      if (existing) {
+        return {
+          ...prev,
+          capStatuses: prev.capStatuses.map((cs) =>
+            cs.user_card_id === userCardId && cs.cap_group_id === capGroupId
+              ? { ...cs, is_cap_full: isCapFull, updated_at: new Date().toISOString() }
+              : cs
+          ),
+        };
+      }
+      const cg = prev.capGroups.find((g) => g.id === capGroupId);
+      const wc = prev.wallet.find((w) => w.user_card_id === userCardId);
+      if (!cg || !wc) return prev;
+      const inserted: CapStatus = {
+        cap_usage_id: Date.now(),
+        user_id: prev.user.id,
         user_card_id: userCardId,
+        card_name: wc.card_name,
         cap_group_id: capGroupId,
+        cap_group_code: cg.code,
+        cap_group_name: cg.name,
+        cap_basis: cg.cap_basis,
+        cap_value: cg.cap_value,
+        reset_period: cg.reset_period,
+        period_key: getPeriodKey(cg.reset_period),
+        used_value: 0,
+        remaining_value: cg.cap_value,
         is_cap_full: isCapFull,
-      }),
+        updated_at: new Date().toISOString(),
+      };
+      return {
+        ...prev,
+        capStatuses: [...prev.capStatuses, inserted],
+      };
     });
-    if (!res.ok) {
-      showToast("อัปเดตสถานะเพดานไม่สำเร็จ");
-      return;
-    }
-    await fetchBootstrap();
+
     showToast(isCapFull ? "ตั้งเพดานเต็มแล้ว" : "เปิดใช้เพดานปกติแล้ว");
+
+    try {
+      const res = await fetch("/api/budny/caps", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_card_id: userCardId,
+          cap_group_id: capGroupId,
+          is_cap_full: isCapFull,
+        }),
+      });
+      if (!res.ok) throw new Error("Save failed");
+    } catch {
+      if (previous) {
+        setPayload(previous);
+        saveCache(previous);
+      }
+      showToast("อัปเดตสถานะเพดานไม่สำเร็จ");
+    }
   }
 
   async function handleToggleRegistration(
@@ -120,45 +283,196 @@ export function BudnyApp() {
     ruleId: number,
     registered: boolean
   ) {
-    const res = await fetch("/api/budny/registrations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        user_card_id: userCardId,
-        rule_id: ruleId,
-        status: registered ? "REGISTERED" : "PENDING",
-      }),
+    const status = registered ? "REGISTERED" : "PENDING";
+    const previous = applyOptimistic((prev) => {
+      const exists = prev.registrations.some(
+        (r) => r.user_card_id === userCardId && r.rule_id === ruleId
+      );
+      if (exists) {
+        return {
+          ...prev,
+          registrations: prev.registrations.map((r) =>
+            r.user_card_id === userCardId && r.rule_id === ruleId
+              ? { ...r, status, registered_at: new Date().toISOString() }
+              : r
+          ),
+        };
+      }
+      return {
+        ...prev,
+        registrations: [
+          ...prev.registrations,
+          {
+            id: Date.now(),
+            user_card_id: userCardId,
+            rule_id: ruleId,
+            status,
+            registered_at: new Date().toISOString(),
+          },
+        ],
+      };
     });
-    if (!res.ok) {
-      showToast("อัปเดตการลงทะเบียนไม่สำเร็จ");
-      return;
-    }
-    await fetchBootstrap();
+
     showToast(registered ? "บันทึกการลงทะเบียนแล้ว" : "ยกเลิกสถานะลงทะเบียนแล้ว");
+
+    try {
+      const res = await fetch("/api/budny/registrations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_card_id: userCardId,
+          rule_id: ruleId,
+          status,
+        }),
+      });
+      if (!res.ok) throw new Error("Save failed");
+    } catch {
+      if (previous) {
+        setPayload(previous);
+        saveCache(previous);
+      }
+      showToast("อัปเดตการลงทะเบียนไม่สำเร็จ");
+    }
+  }
+
+  async function persistStrategyPatch(
+    patch: Record<string, unknown>,
+    previous: BootstrapPayload | null
+  ) {
+    try {
+      const res = await fetch("/api/budny/strategy", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) throw new Error("Save failed");
+    } catch {
+      if (previous) {
+        setPayload(previous);
+        saveCache(previous);
+      }
+      showToast("บันทึกกลยุทธ์ไม่สำเร็จ");
+    }
   }
 
   async function handleUpdateStrategy(patch: Record<string, unknown>) {
-    const res = await fetch("/api/budny/strategy", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
+    const previous = applyOptimistic((prev) => {
+      let nextStrategy: UserStrategy = prev.strategy;
+      let nextValuations: CurrencyValuation[] = prev.valuations;
+      let nextUser = prev.user;
+
+      const stratPatch: Partial<UserStrategy> = {};
+      if (patch.strategy_mode !== undefined) {
+        stratPatch.strategy_mode = patch.strategy_mode as UserStrategy["strategy_mode"];
+      }
+      for (const k of [
+        "instant_discount_weight",
+        "cashback_weight",
+        "points_weight",
+        "coupon_weight",
+        "waiver_boost_pct",
+        "only_carried_cards_in_store",
+        "ignore_unregistered_promos",
+      ] as const) {
+        if (patch[k] !== undefined) {
+          (stratPatch as Record<string, unknown>)[k] = patch[k];
+        }
+      }
+      if (Object.keys(stratPatch).length > 0) {
+        nextStrategy = { ...prev.strategy, ...stratPatch };
+      }
+
+      if (patch.valuation && typeof patch.valuation === "object") {
+        const v = patch.valuation as {
+          currency_id: number;
+          valuation_mode: CurrencyValuation["valuation_mode"];
+          thb_per_unit: number;
+        };
+        nextValuations = prev.valuations.map((item) =>
+          item.currency_id === v.currency_id
+            ? { ...item, valuation_mode: v.valuation_mode, thb_per_unit: v.thb_per_unit }
+            : item
+        );
+      }
+
+      if (patch.birth_month !== undefined) {
+        nextUser = { ...nextUser, birth_month: patch.birth_month as number | null };
+      }
+      if (patch.ui_preferences && typeof patch.ui_preferences === "object") {
+        nextUser = {
+          ...nextUser,
+          ui_preferences: {
+            ...nextUser.ui_preferences,
+            ...(patch.ui_preferences as Partial<typeof nextUser.ui_preferences>),
+          },
+        };
+      }
+
+      return {
+        ...prev,
+        strategy: nextStrategy,
+        valuations: nextValuations,
+        user: nextUser,
+      };
     });
-    if (!res.ok) {
-      showToast("บันทึกกลยุทธ์ไม่สำเร็จ");
+
+    const isStepper =
+      patch.valuation !== undefined ||
+      Object.keys(patch).some(
+        (k) => k.endsWith("_weight") || k === "waiver_boost_pct"
+      );
+
+    if (isStepper) {
+      strategyPendingPatchRef.current = {
+        ...strategyPendingPatchRef.current,
+        ...patch,
+      };
+      if (strategyDebounceRef.current) {
+        window.clearTimeout(strategyDebounceRef.current);
+      }
+      strategyDebounceRef.current = window.setTimeout(() => {
+        const merged = strategyPendingPatchRef.current;
+        strategyPendingPatchRef.current = {};
+        void persistStrategyPatch(merged, previous);
+      }, 350);
       return;
     }
-    await fetchBootstrap();
+
     showToast("บันทึกการตั้งค่าแล้ว");
+    void persistStrategyPatch(patch, previous);
   }
 
   async function handleMonthlyReset() {
-    const res = await fetch("/api/budny/monthly-reset", { method: "POST" });
-    if (!res.ok) {
-      showToast("รีเซ็ตไม่สำเร็จ");
-      return;
-    }
-    await fetchBootstrap();
+    const previous = applyOptimistic((prev) => ({
+      ...prev,
+      capStatuses: prev.capStatuses.map((cs) => ({
+        ...cs,
+        used_value: 0,
+        remaining_value: cs.cap_value,
+        is_cap_full: false,
+        updated_at: new Date().toISOString(),
+      })),
+      registrations: prev.registrations.map((reg) => {
+        const rule = prev.rules.find((r) => r.rule_id === reg.rule_id);
+        if (rule?.rule_code === "CARDX_ULTRA_ECOUPON_100") {
+          return { ...reg, status: "PENDING" };
+        }
+        return reg;
+      }),
+    }));
+
     showToast("รีเซ็ตขึ้นเดือนใหม่เรียบร้อย");
+
+    try {
+      const res = await fetch("/api/budny/monthly-reset", { method: "POST" });
+      if (!res.ok) throw new Error("Reset failed");
+    } catch {
+      if (previous) {
+        setPayload(previous);
+        saveCache(previous);
+      }
+      showToast("รีเซ็ตไม่สำเร็จ");
+    }
   }
 
   async function handleSavePreferences(prefPatch: Record<string, unknown>) {
@@ -169,13 +483,13 @@ export function BudnyApp() {
     userCardId: number,
     url: string | null
   ) {
-    await handleUpdateCard(userCardId, { custom_image_url: url });
     setZoomedCard(null);
+    await handleUpdateCard(userCardId, { custom_image_url: url });
   }
 
   return (
     <div className="app-outer">
-      <GreetingSplash />
+      <GreetingSplash isReady={!loading || Boolean(payload)} />
 
       <div className="app-shell">
         {offlineFallback && (

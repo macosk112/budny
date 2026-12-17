@@ -2,31 +2,40 @@
 
 import { useEffect, useState } from "react";
 
-export function GreetingSplash() {
-  const [fading, setFading] = useState(false);
+interface GreetingSplashProps {
+  isReady: boolean;
+}
+
+export function GreetingSplash({ isReady }: GreetingSplashProps) {
+  const [minElapsed, setMinElapsed] = useState(false);
+  const [maxElapsed, setMaxElapsed] = useState(false);
   const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
-    // 0.55s light sweep across the budny logo before fading smoothly into main screen
-    const fadeTimer = window.setTimeout(() => {
-      setFading(true);
-    }, 580);
-
-    const hideTimer = window.setTimeout(() => {
-      setHidden(true);
-    }, 820);
+    // ~1.05s minimum splash so the 0.85s light sweep completes cleanly while data & images preload
+    const minTimer = window.setTimeout(() => setMinElapsed(true), 1050);
+    // Safety cap at 1.8s so slow networks never stall the user
+    const maxTimer = window.setTimeout(() => setMaxElapsed(true), 1800);
 
     return () => {
-      window.clearTimeout(fadeTimer);
-      window.clearTimeout(hideTimer);
+      window.clearTimeout(minTimer);
+      window.clearTimeout(maxTimer);
     };
   }, []);
+
+  const shouldFade = minElapsed && (isReady || maxElapsed);
+
+  useEffect(() => {
+    if (!shouldFade) return;
+    const hideTimer = window.setTimeout(() => setHidden(true), 260);
+    return () => window.clearTimeout(hideTimer);
+  }, [shouldFade]);
 
   if (hidden) return null;
 
   return (
     <div
-      className={`greeting-overlay ${fading ? "is-fading" : ""}`}
+      className={`greeting-overlay ${shouldFade ? "is-fading" : ""}`}
       role="status"
       aria-label="กำลังเปิดแอป budny"
     >

@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
     const body = (await req.json()) as Record<string, unknown>;
 
     const userCardId = Number(body.user_card_id);
@@ -63,12 +61,15 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "No valid fields provided" }, { status: 400 });
     }
 
-    values.push(userCardId, user.id);
-    const updated = await query(
-      `UPDATE budny.user_cards
+    values.push(userCardId);
+    const updated = await query<{ id: number }>(
+      `UPDATE budny.user_cards uc
        SET ${updates.join(", ")}
-       WHERE id = $${idx++} AND user_id = $${idx}
-       RETURNING id`,
+       FROM budny.users u
+       WHERE uc.id = $${idx}
+         AND uc.user_id = u.id
+         AND lower(u.username) = 'realtest'
+       RETURNING uc.id`,
       values
     );
 

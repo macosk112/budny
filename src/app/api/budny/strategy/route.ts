@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 const VALID_MODES = new Set([
@@ -14,10 +13,10 @@ const VALID_VAL_MODES = new Set(["NORMAL", "PROMO_FLASH_DEAL", "MILEAGE", "CUSTO
 
 export async function PATCH(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
     const body = (await req.json()) as Record<string, unknown>;
+    const tasks: Array<Promise<unknown>> = [];
 
-    // 1. Update user_strategies if strategy fields are provided
+    // 1. Update user_strategies in a single query
     const stratUpdates: string[] = [];
     const stratValues: unknown[] = [];
     let sIdx = 1;
@@ -50,16 +49,20 @@ export async function PATCH(req: NextRequest) {
 
     if (stratUpdates.length > 0) {
       stratUpdates.push(`updated_at = NOW()`);
-      stratValues.push(user.id);
-      await query(
-        `UPDATE budny.user_strategies
-         SET ${stratUpdates.join(", ")}
-         WHERE user_id = $${sIdx} AND is_active = TRUE`,
-        stratValues
+      tasks.push(
+        query(
+          `UPDATE budny.user_strategies s
+           SET ${stratUpdates.join(", ")}
+           FROM budny.users u
+           WHERE s.user_id = u.id
+             AND lower(u.username) = 'realtest'
+             AND s.is_active = TRUE`,
+          stratValues
+        )
       );
     }
 
-    // 2. Update currency valuation if provided
+    // 2. Update currency valuation in a single query
     if (body.valuation && typeof body.valuation === "object") {
       const v = body.valuation as Record<string, unknown>;
       const currencyId = Number(v.currency_id);
@@ -69,17 +72,22 @@ export async function PATCH(req: NextRequest) {
           : "CUSTOM";
       const thbPerUnit = Math.max(0, Number(v.thb_per_unit) || 0);
       if (Number.isInteger(currencyId) && currencyId > 0) {
-        await query(
-          `INSERT INTO budny.user_currency_valuations (user_id, currency_id, valuation_mode, thb_per_unit)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT (user_id, currency_id)
-           DO UPDATE SET valuation_mode = EXCLUDED.valuation_mode, thb_per_unit = EXCLUDED.thb_per_unit`,
-          [user.id, currencyId, valMode, thbPerUnit]
+        tasks.push(
+          query(
+            `INSERT INTO budny.user_currency_valuations (user_id, currency_id, valuation_mode, thb_per_unit)
+             SELECT u.id, $1, $2, $3
+             FROM budny.users u
+             WHERE lower(u.username) = 'realtest'
+             LIMIT 1
+             ON CONFLICT (user_id, currency_id)
+             DO UPDATE SET valuation_mode = EXCLUDED.valuation_mode, thb_per_unit = EXCLUDED.thb_per_unit`,
+            [currencyId, valMode, thbPerUnit]
+          )
         );
       }
     }
 
-    // 3. Update users.birth_month or users.ui_preferences if provided
+    // 3. Update users.birth_month or users.ui_preferences via JSONB merge in a single query
     const userUpdates: string[] = [];
     const userValues: unknown[] = [];
     let uIdx = 1;
@@ -94,25 +102,25 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (body.ui_preferences && typeof body.ui_preferences === "object") {
-      const merged = {
-        ...user.ui_preferences,
-        ...(body.ui_preferences as Record<string, unknown>),
-      };
-      userUpdates.push(`ui_preferences = $${uIdx++}::jsonb`);
-      userValues.push(JSON.stringify(merged));
+      userUpdates.push(
+        `ui_preferences = COALESCE(ui_preferences, '{}'::jsonb) || $${uIdx++}::jsonb`
+      );
+      userValues.push(JSON.stringify(body.ui_preferences));
     }
 
     if (userUpdates.length > 0) {
       userUpdates.push(`updated_at = NOW()`);
-      userValues.push(user.id);
-      await query(
-        `UPDATE budny.users
-         SET ${userUpdates.join(", ")}
-         WHERE id = $${uIdx}`,
-        userValues
+      tasks.push(
+        query(
+          `UPDATE budny.users
+           SET ${userUpdates.join(", ")}
+           WHERE lower(username) = 'realtest'`,
+          userValues
+        )
       );
     }
 
+    await Promise.all(tasks);
     return NextResponse.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to update strategy";

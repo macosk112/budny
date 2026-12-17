@@ -166,7 +166,7 @@ select {
     rgba(255, 255, 255, 0) 100%
   );
   transform: skewX(-20deg);
-  animation: budnyLightSweep 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: budnyLightSweep 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
   pointer-events: none;
 }
 
