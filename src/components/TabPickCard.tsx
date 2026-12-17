@@ -1,0 +1,631 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { isBirthdayMonthActive, scoreMerchantCards } from "@/lib/scoring";
+import type {
+  BootstrapPayload,
+  Merchant,
+  ScenarioCondition,
+  WalletCard,
+} from "@/lib/types";
+import { CardVisual } from "./CardVisual";
+import { IconChevron, IconReorder } from "./Icons";
+
+interface TabPickCardProps {
+  payload: BootstrapPayload;
+  onJumpTab: (tab: "pick" | "cards" | "strategy" | "guide") => void;
+  onZoomCard: (card: WalletCard) => void;
+  onSavePreferences: (patch: {
+    category_order?: string[];
+    merchant_order?: Record<string, string[]>;
+  }) => Promise<void>;
+}
+
+const STRATEGY_CHIP_LABELS: Record<string, { label: string; badgeClass: string }> = {
+  BALANCED_EFFECTIVE_VALUE: { label: "⚖️ สมดุลมูลค่าจริง", badgeClass: "badge-mint" },
+  CASHBACK_FIRST: { label: "💰 เน้นเงินคืน", badgeClass: "badge-green" },
+  POINTS_FIRST: { label: "✨ เน้นพ้อยท์", badgeClass: "badge-purple" },
+  FEE_WAIVER_PUSH: { label: "🎯 ปั้นยอดเวฟ", badgeClass: "badge-promo" },
+  INSURANCE_SAFETY_FIRST: { label: "🛡️ เน้นประกัน", badgeClass: "badge-info" },
+};
+
+const UP2ME_CATEGORY_CODES = new Set([
+  "UP2ME_TRAVEL",
+  "UP2ME_HEALTH",
+  "UP2ME_ENT_IT",
+  "UP2ME_SHOPPING",
+]);
+
+function getInitialCondition(merchant: Merchant): ScenarioCondition {
+  return {
+    targetDate: "2026-12-17",
+    paymentMode: "FULL_ONLY",
+    isRegularPrice: true,
+    sampleSpendThb: merchant.code === "AIRLINES_PAYSAVE" || merchant.code === "TRAVEL_OTA_THB" ? 5000 : 1000,
+    paymentChannelCode: null,
+    isInStore: !["SHOPEE_LAZADA_TIKTOK", "YOUTUBE_PREMIUM", "STREAMING_APPS", "GOOGLE_AI_PRO", "GOOGLE_CLOUD", "GRABFOOD", "TRAVEL_OTA_THB", "SONO_HOTELS"].includes(merchant.code),
+  };
+}
+
+export function TabPickCard({
+  payload,
+  onJumpTab,
+  onZoomCard,
+  onSavePreferences,
+}: TabPickCardProps) {
+  const [selectedCategoryCode, setSelectedCategoryCode] = useState<string>("ALL");
+  const [isReordering, setIsReordering] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
+  const [conditionsByMerchant, setConditionsByMerchant] = useState<
+    Record<string, ScenarioCondition>
+  >({});
+  const [dragMerchantCode, setDragMerchantCode] = useState<string | null>(null);
+
+  const mainCategories = useMemo(() => {
+    const base = payload.categories.filter((c) => !UP2ME_CATEGORY_CODES.has(c.code));
+    const customOrder = payload.user.ui_preferences.category_order;
+    if (!customOrder || customOrder.length === 0) return base;
+    const rank = new Map(customOrder.map((code, i) => [code, i]));
+    return [...base].sort(
+      (a, b) => (rank.get(a.code) ?? 999) - (rank.get(b.code) ?? 999)
+    );
+  }, [payload.categories, payload.user.ui_preferences.category_order]);
+
+  const orderedMerchants = useMemo(() => {
+    const list =
+      selectedCategoryCode === "ALL"
+        ? payload.merchants
+        : payload.merchants.filter((m) => {
+            const cat = payload.categories.find((c) => c.id === m.category_id);
+            return cat?.code === selectedCategoryCode;
+          });
+
+    const customCodes =
+      payload.user.ui_preferences.merchant_order?.[selectedCategoryCode] ?? [];
+    if (customCodes.length === 0) return list;
+    const rank = new Map(customCodes.map((code, i) => [code, i]));
+    return [...list].sort(
+      (a, b) => (rank.get(a.code) ?? 999) - (rank.get(b.code) ?? 999)
+    );
+  }, [
+    payload.merchants,
+    payload.categories,
+    selectedCategoryCode,
+    payload.user.ui_preferences.merchant_order,
+  ]);
+
+  const anyCapFull = payload.capStatuses.some((c) => c.is_cap_full);
+  const birthdayActive = isBirthdayMonthActive(payload);
+  const stratChip =
+    STRATEGY_CHIP_LABELS[payload.strategy.strategy_mode] ??
+    STRATEGY_CHIP_LABELS.BALANCED_EFFECTIVE_VALUE;
+  const useWebImages = payload.user.ui_preferences.use_web_images;
+
+  function getCondition(m: Merchant): ScenarioCondition {
+    return conditionsByMerchant[m.code] ?? getInitialCondition(m);
+  }
+
+  function updateCondition(m: Merchant, patch: Partial<ScenarioCondition>) {
+    const current = getCondition(m);
+    setConditionsByMerchant((prev) => ({
+      ...prev,
+      [m.code]: { ...current, ...patch },
+    }));
+  }
+
+  async function moveCategory(index: number, delta: -1 | 1) {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= mainCategories.length) return;
+    const codes = mainCategories.map((c) => c.code);
+    const [item] = codes.splice(index, 1);
+    codes.splice(nextIdx, 0, item);
+    await onSavePreferences({ category_order: codes });
+  }
+
+  async function moveMerchant(index: number, delta: -1 | 1) {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= orderedMerchants.length) return;
+    const codes = orderedMerchants.map((m) => m.code);
+    const [item] = codes.splice(index, 1);
+    codes.splice(nextIdx, 0, item);
+    await onSavePreferences({
+      merchant_order: {
+        ...payload.user.ui_preferences.merchant_order,
+        [selectedCategoryCode]: codes,
+      },
+    });
+  }
+
+  async function handleDropMerchant(targetCode: string) {
+    if (!dragMerchantCode || dragMerchantCode === targetCode) {
+      setDragMerchantCode(null);
+      return;
+    }
+    const codes = orderedMerchants.map((m) => m.code);
+    const fromIdx = codes.indexOf(dragMerchantCode);
+    const toIdx = codes.indexOf(targetCode);
+    if (fromIdx === -1 || toIdx === -1) {
+      setDragMerchantCode(null);
+      return;
+    }
+    const [moved] = codes.splice(fromIdx, 1);
+    codes.splice(toIdx, 0, moved);
+    setDragMerchantCode(null);
+    if (typeof navigator !== "undefined" && navigator.vibrate) {
+      navigator.vibrate(16);
+    }
+    await onSavePreferences({
+      merchant_order: {
+        ...payload.user.ui_preferences.merchant_order,
+        [selectedCategoryCode]: codes,
+      },
+    });
+  }
+
+  async function handleResetOrder() {
+    await onSavePreferences({
+      category_order: [],
+      merchant_order: {},
+    });
+    setIsReordering(false);
+  }
+
+  return (
+    <div>
+      {/* Sticky Header */}
+      <header className="sticky-header">
+        <div className="header-top-row">
+          <div className="brand-row">
+            <img src="/logo-mark.png" alt="budny" className="brand-logo-thumb" />
+            <div>
+              <h1 className="app-header-title">budny</h1>
+            </div>
+          </div>
+
+          <div className="header-actions">
+            {isReordering ? (
+              <>
+                <button
+                  type="button"
+                  className="btn-soft btn-sm"
+                  data-action="reset-order"
+                  onClick={handleResetOrder}
+                >
+                  รีเซ็ตลำดับ
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary-soft btn-sm"
+                  data-action="finish-reorder"
+                  onClick={() => setIsReordering(false)}
+                >
+                  เสร็จสิ้น
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn-soft btn-sm"
+                data-action="toggle-reorder"
+                onClick={() => setIsReordering(true)}
+              >
+                <IconReorder size={15} />
+                จัดเรียง
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Status Chips */}
+        <div className="status-chips-row">
+          <button
+            type="button"
+            className={`chip-btn ${stratChip.badgeClass}`}
+            data-action="jump-strategy"
+            onClick={() => onJumpTab("strategy")}
+          >
+            {stratChip.label}
+          </button>
+          {birthdayActive && (
+            <button
+              type="button"
+              className="chip-btn badge-pink"
+              onClick={() => onJumpTab("strategy")}
+            >
+              🎂 เดือนเกิด
+            </button>
+          )}
+          {anyCapFull && (
+            <button
+              type="button"
+              className="chip-btn badge-warn"
+              onClick={() => onJumpTab("cards")}
+            >
+              ⚠️ มีบัตรเพดานเต็ม
+            </button>
+          )}
+          <button
+            type="button"
+            className="chip-btn badge-neutral"
+            onClick={() => onJumpTab("cards")}
+          >
+            👤 {payload.user.username}
+          </button>
+        </div>
+      </header>
+
+      {/* Horizontal Category Pill Bar */}
+      <nav className="category-bar" aria-label="หมวดหมู่ร้านค้า">
+        <button
+          type="button"
+          className={`cat-pill ${selectedCategoryCode === "ALL" ? "is-active" : ""}`}
+          onClick={() => setSelectedCategoryCode("ALL")}
+        >
+          <span>✨</span>
+          <span>ทั้งหมด</span>
+        </button>
+
+        {mainCategories.map((cat, idx) => (
+          <div key={cat.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            {isReordering && (
+              <button
+                type="button"
+                className="btn-soft btn-sm"
+                aria-label={`เลื่อนหมวด ${cat.name} ไปซ้าย`}
+                disabled={idx === 0}
+                onClick={() => moveCategory(idx, -1)}
+              >
+                ‹
+              </button>
+            )}
+            <button
+              type="button"
+              className={`cat-pill ${selectedCategoryCode === cat.code ? "is-active" : ""}`}
+              onClick={() => setSelectedCategoryCode(cat.code)}
+            >
+              {cat.emoji && <span>{cat.emoji}</span>}
+              <span>{cat.name}</span>
+            </button>
+            {isReordering && (
+              <button
+                type="button"
+                className="btn-soft btn-sm"
+                aria-label={`เลื่อนหมวด ${cat.name} ไปขวา`}
+                disabled={idx === mainCategories.length - 1}
+                onClick={() => moveCategory(idx, 1)}
+              >
+                ›
+              </button>
+            )}
+          </div>
+        ))}
+      </nav>
+
+      {/* Main Feed */}
+      <main className="feed-container">
+        {orderedMerchants.map((merchant, idx) => {
+          const cond = getCondition(merchant);
+          const scored = scoreMerchantCards(merchant, payload, cond);
+          if (scored.length === 0) return null;
+
+          const winner = scored[0];
+          const backups = scored.slice(1);
+          const isExpanded = Boolean(expandedIds[merchant.id]);
+
+          const show2027Toggle = ["MRT_EMV", "BTS", "CAFE_AMAZON", "SEVEN_ELEVEN", "GRAB", "GRABFOOD", "WATSONS", "TRUE_TELECOM"].includes(merchant.code);
+          const showRegularPriceToggle = ["THE_MALL_DEPT", "GOURMET_MARKET", "POWER_MALL", "HOMEPRO"].includes(merchant.code);
+          const showInstallmentToggle = ["HOMEPRO", "IKEA", "THE_MALL_DEPT", "POWER_MALL", "OTHER_DEPT_STORE"].includes(merchant.code);
+          const showSpendPills = ["SEVEN_ELEVEN", "PTT", "BANGCHAK", "GENERAL_RESTAURANT", "AIRLINES_PAYSAVE", "TRAVEL_OTA_THB"].includes(merchant.code);
+          const showTrueMoneyToggle = ["SEVEN_ELEVEN", "TRUE_TELECOM"].includes(merchant.code);
+
+          return (
+            <article
+              key={merchant.id}
+              className={`budny-card ${dragMerchantCode === merchant.code ? "is-dragging" : ""}`}
+              draggable={isReordering}
+              onDragStart={() => setDragMerchantCode(merchant.code)}
+              onDragOver={(e) => {
+                if (isReordering) e.preventDefault();
+              }}
+              onDrop={() => handleDropMerchant(merchant.code)}
+              onDragEnd={() => setDragMerchantCode(null)}
+            >
+              <div className="card-header-row">
+                <div>
+                  <h2 className="card-title">{merchant.name}</h2>
+                  {merchant.subtitle && (
+                    <div className="card-subtitle">{merchant.subtitle}</div>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  {isReordering ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-soft btn-sm"
+                        disabled={idx === 0}
+                        aria-label={`เลื่อน ${merchant.name} ขึ้น`}
+                        onClick={() => moveMerchant(idx, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-soft btn-sm"
+                        disabled={idx === orderedMerchants.length - 1}
+                        aria-label={`เลื่อน ${merchant.name} ลง`}
+                        onClick={() => moveMerchant(idx, 1)}
+                      >
+                        ↓
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="expand-hint-btn"
+                      data-action="toggle-merchant-expand"
+                      onClick={() =>
+                        setExpandedIds((prev) => ({
+                          ...prev,
+                          [merchant.id]: !isExpanded,
+                        }))
+                      }
+                    >
+                      <span>{isExpanded ? "ซ่อน" : "ดูเพิ่มเติม"}</span>
+                      <IconChevron rotated={isExpanded} size={15} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Condition Pills */}
+              {(show2027Toggle || showRegularPriceToggle || showInstallmentToggle || showSpendPills || showTrueMoneyToggle) && (
+                <div className="condition-pills">
+                  {show2027Toggle && (
+                    <>
+                      <button
+                        type="button"
+                        className={`cond-pill ${cond.targetDate.startsWith("2026") ? "is-active" : ""}`}
+                        onClick={() => updateCondition(merchant, { targetDate: "2026-12-17" })}
+                      >
+                        เรท 2026
+                      </button>
+                      <button
+                        type="button"
+                        className={`cond-pill ${cond.targetDate.startsWith("2027") ? "is-active" : ""}`}
+                        onClick={() => updateCondition(merchant, { targetDate: "2027-01-05" })}
+                      >
+                        เรท 2027+
+                      </button>
+                    </>
+                  )}
+
+                  {showRegularPriceToggle && (
+                    <>
+                      <button
+                        type="button"
+                        className={`cond-pill ${cond.isRegularPrice ? "is-active" : ""}`}
+                        onClick={() => updateCondition(merchant, { isRegularPrice: true })}
+                      >
+                        ราคาปกติ
+                      </button>
+                      <button
+                        type="button"
+                        className={`cond-pill ${!cond.isRegularPrice ? "is-active" : ""}`}
+                        onClick={() => updateCondition(merchant, { isRegularPrice: false })}
+                      >
+                        สินค้าลดราคา
+                      </button>
+                    </>
+                  )}
+
+                  {showInstallmentToggle && (
+                    <>
+                      <button
+                        type="button"
+                        className={`cond-pill ${cond.paymentMode === "FULL_ONLY" ? "is-active" : ""}`}
+                        onClick={() => updateCondition(merchant, { paymentMode: "FULL_ONLY" })}
+                      >
+                        จ่ายเต็ม
+                      </button>
+                      <button
+                        type="button"
+                        className={`cond-pill ${cond.paymentMode === "INSTALLMENT_ONLY" ? "is-active" : ""}`}
+                        onClick={() =>
+                          updateCondition(merchant, {
+                            paymentMode: "INSTALLMENT_ONLY",
+                            sampleSpendThb: 10000,
+                          })
+                        }
+                      >
+                        ผ่อน 0%
+                      </button>
+                    </>
+                  )}
+
+                  {showSpendPills && (
+                    <>
+                      <button
+                        type="button"
+                        className={`cond-pill ${cond.sampleSpendThb < 1000 ? "is-active" : ""}`}
+                        onClick={() => updateCondition(merchant, { sampleSpendThb: 500 })}
+                      >
+                        ยอด &lt; 1,000 บ.
+                      </button>
+                      <button
+                        type="button"
+                        className={`cond-pill ${cond.sampleSpendThb >= 1000 && cond.sampleSpendThb < 5000 ? "is-active" : ""}`}
+                        onClick={() => updateCondition(merchant, { sampleSpendThb: 1000 })}
+                      >
+                        &gt;= 1,000 บ.
+                      </button>
+                      {(merchant.code === "AIRLINES_PAYSAVE" || merchant.code === "TRAVEL_OTA_THB") && (
+                        <button
+                          type="button"
+                          className={`cond-pill ${cond.sampleSpendThb >= 5000 ? "is-active" : ""}`}
+                          onClick={() => updateCondition(merchant, { sampleSpendThb: 5000 })}
+                        >
+                          &gt;= 5,000 บ.
+                        </button>
+                      )}
+                    </>
+                  )}
+
+                  {showTrueMoneyToggle && (
+                    <>
+                      <button
+                        type="button"
+                        className={`cond-pill ${cond.paymentChannelCode === null ? "is-active" : ""}`}
+                        onClick={() => updateCondition(merchant, { paymentChannelCode: null })}
+                      >
+                        แตะ/ตัดบัตรตรง
+                      </button>
+                      <button
+                        type="button"
+                        className={`cond-pill ${cond.paymentChannelCode === "TRUEMONEY_DIRECT" ? "is-active" : ""}`}
+                        onClick={() =>
+                          updateCondition(merchant, { paymentChannelCode: "TRUEMONEY_DIRECT" })
+                        }
+                      >
+                        ผ่าน TrueMoney
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* Always-Visible #1 Winner */}
+              <div className="winner-row">
+                <CardVisual
+                  cardCode={winner.walletCard.card_code}
+                  cardName={winner.walletCard.card_name}
+                  issuerBank={winner.walletCard.issuer_bank}
+                  network={winner.walletCard.network}
+                  imageUrl={winner.walletCard.effective_image_url}
+                  useWebImages={useWebImages}
+                  size="md"
+                  onClick={() => onZoomCard(winner.walletCard)}
+                />
+
+                <div className="winner-info">
+                  <div className="winner-name">{winner.walletCard.display_card_label}</div>
+                  <div className="winner-badges">
+                    <span
+                      className={`benefit-badge ${
+                        winner.isExcluded
+                          ? "badge-warn"
+                          : winner.primaryRule?.rule_type === "POINTS"
+                          ? "badge-purple"
+                          : winner.primaryRule?.rule_type === "INSTANT_DISCOUNT"
+                          ? "badge-promo"
+                          : "badge-green"
+                      }`}
+                    >
+                      {winner.benefitLabel}
+                    </span>
+
+                    {winner.isPromotedDueToCap && (
+                      <span className="benefit-badge badge-mint">👉 ใช้ใบนี้แทน</span>
+                    )}
+
+                    {winner.registrationRequired && (
+                      <span
+                        className={`benefit-badge ${
+                          winner.isRegistered ? "badge-mint" : "badge-promo"
+                        }`}
+                      >
+                        {winner.isRegistered
+                          ? "✓ ลงทะเบียนแล้ว"
+                          : `โค้ด ${winner.registrationCode ?? "ลงทะเบียน"}`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="short-condition">{winner.shortCondition}</div>
+                </div>
+              </div>
+
+              {/* Inline Warning Banner */}
+              {(winner.warnings.length > 0 || merchant.is_foreign_registered) && (
+                <div className="inline-warning">
+                  {merchant.is_foreign_registered && (
+                    <div>
+                      ⚠️ ร้านค้าจดทะเบียนต่างประเทศ: ยอดสกุลบาทอาจถูกบัตรบางใบคิดเป็น 0%
+                    </div>
+                  )}
+                  {winner.warnings.map((w, i) => (
+                    <div key={i}>• {w}</div>
+                  ))}
+                </div>
+              )}
+
+              {/* Expand on Click: Backups & Full Notes */}
+              {isExpanded && (
+                <div className="expanded-section">
+                  {winner.notes.length > 0 && (
+                    <div className="notes-box">
+                      <strong>เงื่อนไขละเอียด:</strong>
+                      {winner.notes.map((n, i) => (
+                        <div key={i} style={{ marginTop: 4 }}>
+                          • {n}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {backups.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6, color: "var(--text-secondary)" }}>
+                        บัตรทางเลือกสำรอง ({backups.length})
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        {backups.map((b, bIdx) => (
+                          <div key={b.walletCard.user_card_id} className="backup-row">
+                            <div className="backup-rank">#{bIdx + 2}</div>
+                            <CardVisual
+                              cardCode={b.walletCard.card_code}
+                              cardName={b.walletCard.card_name}
+                              issuerBank={b.walletCard.issuer_bank}
+                              network={b.walletCard.network}
+                              imageUrl={b.walletCard.effective_image_url}
+                              useWebImages={useWebImages}
+                              size="sm"
+                              onClick={() => onZoomCard(b.walletCard)}
+                            />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontWeight: 700, fontSize: 15 }}>
+                                {b.walletCard.display_card_label}
+                              </div>
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
+                                <span
+                                  className={`benefit-badge ${
+                                    b.isExcluded ? "badge-warn" : "badge-info"
+                                  }`}
+                                  style={{ fontSize: 13 }}
+                                >
+                                  {b.benefitLabel}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: 13.5, color: "var(--text-secondary)", marginTop: 4 }}>
+                                {b.shortCondition}
+                              </div>
+                              {b.warnings.length > 0 && (
+                                <div style={{ fontSize: 13, color: "var(--warn-text)", marginTop: 3 }}>
+                                  {b.warnings[0]}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </main>
+    </div>
+  );
+}

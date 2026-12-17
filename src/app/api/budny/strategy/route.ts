@@ -1,0 +1,121 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { query } from "@/lib/db";
+
+const VALID_MODES = new Set([
+  "BALANCED_EFFECTIVE_VALUE",
+  "CASHBACK_FIRST",
+  "POINTS_FIRST",
+  "FEE_WAIVER_PUSH",
+  "INSURANCE_SAFETY_FIRST",
+]);
+
+const VALID_VAL_MODES = new Set(["NORMAL", "PROMO_FLASH_DEAL", "MILEAGE", "CUSTOM"]);
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const user = await getCurrentUser();
+    const body = (await req.json()) as Record<string, unknown>;
+
+    // 1. Update user_strategies if strategy fields are provided
+    const stratUpdates: string[] = [];
+    const stratValues: unknown[] = [];
+    let sIdx = 1;
+
+    if (typeof body.strategy_mode === "string" && VALID_MODES.has(body.strategy_mode)) {
+      stratUpdates.push(`strategy_mode = $${sIdx++}`);
+      stratValues.push(body.strategy_mode);
+    }
+    for (const key of [
+      "instant_discount_weight",
+      "cashback_weight",
+      "points_weight",
+      "coupon_weight",
+      "waiver_boost_pct",
+    ] as const) {
+      if (body[key] !== undefined) {
+        const val = Math.max(0, Math.min(5, Number(body[key]) || 0));
+        stratUpdates.push(`${key} = $${sIdx++}`);
+        stratValues.push(val);
+      }
+    }
+    if (typeof body.only_carried_cards_in_store === "boolean") {
+      stratUpdates.push(`only_carried_cards_in_store = $${sIdx++}`);
+      stratValues.push(body.only_carried_cards_in_store);
+    }
+    if (typeof body.ignore_unregistered_promos === "boolean") {
+      stratUpdates.push(`ignore_unregistered_promos = $${sIdx++}`);
+      stratValues.push(body.ignore_unregistered_promos);
+    }
+
+    if (stratUpdates.length > 0) {
+      stratUpdates.push(`updated_at = NOW()`);
+      stratValues.push(user.id);
+      await query(
+        `UPDATE budny.user_strategies
+         SET ${stratUpdates.join(", ")}
+         WHERE user_id = $${sIdx} AND is_active = TRUE`,
+        stratValues
+      );
+    }
+
+    // 2. Update currency valuation if provided
+    if (body.valuation && typeof body.valuation === "object") {
+      const v = body.valuation as Record<string, unknown>;
+      const currencyId = Number(v.currency_id);
+      const valMode =
+        typeof v.valuation_mode === "string" && VALID_VAL_MODES.has(v.valuation_mode)
+          ? v.valuation_mode
+          : "CUSTOM";
+      const thbPerUnit = Math.max(0, Number(v.thb_per_unit) || 0);
+      if (Number.isInteger(currencyId) && currencyId > 0) {
+        await query(
+          `INSERT INTO budny.user_currency_valuations (user_id, currency_id, valuation_mode, thb_per_unit)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (user_id, currency_id)
+           DO UPDATE SET valuation_mode = EXCLUDED.valuation_mode, thb_per_unit = EXCLUDED.thb_per_unit`,
+          [user.id, currencyId, valMode, thbPerUnit]
+        );
+      }
+    }
+
+    // 3. Update users.birth_month or users.ui_preferences if provided
+    const userUpdates: string[] = [];
+    const userValues: unknown[] = [];
+    let uIdx = 1;
+
+    if (body.birth_month !== undefined) {
+      const bm =
+        body.birth_month === null
+          ? null
+          : Math.min(12, Math.max(1, Math.floor(Number(body.birth_month))));
+      userUpdates.push(`birth_month = $${uIdx++}`);
+      userValues.push(bm);
+    }
+
+    if (body.ui_preferences && typeof body.ui_preferences === "object") {
+      const merged = {
+        ...user.ui_preferences,
+        ...(body.ui_preferences as Record<string, unknown>),
+      };
+      userUpdates.push(`ui_preferences = $${uIdx++}::jsonb`);
+      userValues.push(JSON.stringify(merged));
+    }
+
+    if (userUpdates.length > 0) {
+      userUpdates.push(`updated_at = NOW()`);
+      userValues.push(user.id);
+      await query(
+        `UPDATE budny.users
+         SET ${userUpdates.join(", ")}
+         WHERE id = $${uIdx}`,
+        userValues
+      );
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to update strategy";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

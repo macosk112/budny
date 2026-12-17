@@ -1,0 +1,512 @@
+"use client";
+
+import { useState } from "react";
+import type { BootstrapPayload, WalletCard } from "@/lib/types";
+import { CardVisual } from "./CardVisual";
+import { IconChevron } from "./Icons";
+
+interface TabMyCardsProps {
+  payload: BootstrapPayload;
+  onZoomCard: (card: WalletCard) => void;
+  onUpdateCard: (
+    userCardId: number,
+    patch: Partial<{
+      is_owned: boolean;
+      is_carried: boolean;
+      selected_category_id: number | null;
+      prioritize_for_waiver: boolean;
+      ytd_spend_thb: number;
+      ytd_tx_count: number;
+    }>
+  ) => Promise<void>;
+  onToggleCapFull: (
+    userCardId: number,
+    capGroupId: number,
+    isCapFull: boolean
+  ) => Promise<void>;
+  onToggleRegistration: (
+    userCardId: number,
+    ruleId: number,
+    registered: boolean
+  ) => Promise<void>;
+  onMonthlyReset: () => Promise<void>;
+  onToggleWebImages: (useWebImages: boolean) => Promise<void>;
+}
+
+const UP2ME_SELECTABLE_CODES = [
+  "UP2ME_TRAVEL",
+  "UP2ME_HEALTH",
+  "UP2ME_ENT_IT",
+  "UP2ME_SHOPPING",
+];
+
+export function TabMyCards({
+  payload,
+  onZoomCard,
+  onUpdateCard,
+  onToggleCapFull,
+  onToggleRegistration,
+  onMonthlyReset,
+  onToggleWebImages,
+}: TabMyCardsProps) {
+  const [perksOpen, setPerksOpen] = useState<Record<number, boolean>>({});
+  const [resetting, setResetting] = useState(false);
+
+  const up2meCats = payload.categories.filter((c) =>
+    UP2ME_SELECTABLE_CODES.includes(c.code)
+  );
+  const useWebImages = payload.user.ui_preferences.use_web_images;
+
+  async function handleMonthlyResetClick() {
+    setResetting(true);
+    try {
+      await onMonthlyReset();
+    } finally {
+      setResetting(false);
+    }
+  }
+
+  return (
+    <div>
+      <header className="sticky-header">
+        <div className="header-top-row">
+          <div>
+            <h1 className="app-header-title">บัตรของฉัน</h1>
+            <div className="card-subtitle">
+              เลือกบัตรที่ถือใช้งาน ตั้งเพดานเต็ม และติดตามยอดเวฟค่าธรรมเนียม
+            </div>
+          </div>
+          <span className="chip-btn badge-mint">
+            ถือ {payload.wallet.filter((c) => c.is_owned).length}/{payload.wallet.length} ใบ
+          </span>
+        </div>
+      </header>
+
+      <main className="feed-container">
+        {payload.wallet.map((card) => {
+          const cardCapGroups = payload.capGroups.filter(
+            (cg) => cg.card_id === card.card_id
+          );
+          const regRules = payload.rules.filter(
+            (r) => r.card_id === card.card_id && r.requires_registration
+          );
+          const perks = payload.rules.filter(
+            (r) =>
+              r.card_id === card.card_id &&
+              (r.rule_type === "NON_SPEND_PERK" || r.rule_type === "INSURANCE")
+          );
+
+          const spendTarget = card.waiver_spend_target ?? 0;
+          const spendPct =
+            spendTarget > 0
+              ? Math.min(100, Math.round((card.ytd_spend_thb / spendTarget) * 100))
+              : 0;
+          const txTarget = card.waiver_tx_target ?? 0;
+          const txPct =
+            txTarget > 0
+              ? Math.min(100, Math.round((card.ytd_tx_count / txTarget) * 100))
+              : 0;
+
+          return (
+            <section key={card.user_card_id} className="budny-card">
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <CardVisual
+                  cardCode={card.card_code}
+                  cardName={card.card_name}
+                  issuerBank={card.issuer_bank}
+                  network={card.network}
+                  imageUrl={card.effective_image_url}
+                  useWebImages={useWebImages}
+                  size="md"
+                  onClick={() => onZoomCard(card)}
+                />
+
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <h2 className="card-title">{card.display_card_label}</h2>
+                  <div className="card-subtitle">
+                    {card.issuer_bank} · {card.network}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={card.is_owned}
+                    aria-label={`ใช้งานบัตร ${card.card_name}`}
+                    className={`switch-btn ${card.is_owned ? "is-checked is-on-mint" : ""}`}
+                    onClick={() =>
+                      onUpdateCard(card.user_card_id, { is_owned: !card.is_owned })
+                    }
+                  >
+                    <span className="switch-knob" />
+                  </button>
+                  <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600 }}>
+                    {card.is_owned ? "ถือใช้งาน" : "ซ่อนบัตร"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Collapsed when unchecked */}
+              {card.is_owned && (
+                <div className="expanded-section">
+                  {/* Carried in physical wallet switch */}
+                  <div className="counter-row">
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 15 }}>พกติดตัวในกระเป๋า</div>
+                      <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
+                        ใช้กรองเมื่อเปิดโหมด &ldquo;เฉพาะบัตรที่พกหน้าร้าน&rdquo;
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={card.is_carried}
+                      className={`switch-btn ${card.is_carried ? "is-checked is-on-green" : ""}`}
+                      onClick={() =>
+                        onUpdateCard(card.user_card_id, { is_carried: !card.is_carried })
+                      }
+                    >
+                      <span className="switch-knob" />
+                    </button>
+                  </div>
+
+                  {/* Cap Full Toggles */}
+                  {cardCapGroups.length > 0 && (
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: "var(--radius-md)",
+                        background: "var(--bg-app)",
+                        border: "1px solid var(--border)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                        สถานะเพดาน (กดเปิดเมื่อเต็มเพื่อดันบัตรสำรอง)
+                      </div>
+                      {cardCapGroups.map((cg) => {
+                        const status = payload.capStatuses.find(
+                          (cs) =>
+                            cs.user_card_id === card.user_card_id &&
+                            cs.cap_group_id === cg.id
+                        );
+                        const isFull = Boolean(status?.is_cap_full);
+                        return (
+                          <div key={cg.id} className="counter-row">
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 14, fontWeight: 600 }}>{cg.name}</div>
+                              <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+                                เพดาน {cg.cap_value.toLocaleString()} ({cg.reset_period})
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isFull}
+                              className={`switch-btn ${isFull ? "is-checked is-on-warn" : ""}`}
+                              onClick={() =>
+                                onToggleCapFull(card.user_card_id, cg.id, !isFull)
+                              }
+                            >
+                              <span className="switch-knob" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Selectable Category for UP2ME */}
+                  {card.supports_selectable_cat && (
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: "var(--radius-md)",
+                        background: "var(--event-bg)",
+                        border: "1px solid var(--event-border)",
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: 14.5, color: "var(--event-text)", marginBottom: 8 }}>
+                        หมวดหมู่ x3 (เดือนเกิด x5) ของ UP2ME
+                      </div>
+                      <div className="condition-pills" style={{ marginTop: 0 }}>
+                        {up2meCats.map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            className={`cond-pill ${
+                              card.selected_category_id === cat.id ? "is-active" : ""
+                            }`}
+                            onClick={() =>
+                              onUpdateCard(card.user_card_id, {
+                                selected_category_id: cat.id,
+                              })
+                            }
+                          >
+                            {cat.emoji} {cat.name.replace("UP2ME: ", "")}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Promo Registrations Checklist */}
+                  {regRules.length > 0 && (
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: "var(--radius-md)",
+                        background: "var(--bg-app)",
+                        border: "1px solid var(--border)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                        เช็กลิสต์ลงทะเบียนโปรโมชัน / สิทธิ์รายเดือน
+                      </div>
+                      {regRules.map((rule) => {
+                        const reg = payload.registrations.find(
+                          (pr) =>
+                            pr.user_card_id === card.user_card_id &&
+                            pr.rule_id === rule.rule_id
+                        );
+                        const isReg = reg?.status === "REGISTERED";
+                        return (
+                          <div key={rule.rule_id} className="counter-row">
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 14, fontWeight: 600 }}>
+                                {rule.title}
+                              </div>
+                              <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+                                {rule.registration_channel ?? "App/SMS"}{" "}
+                                {rule.registration_code ? `· โค้ด ${rule.registration_code}` : ""}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className={`btn-soft btn-sm ${isReg ? "badge-mint" : ""}`}
+                              onClick={() =>
+                                onToggleRegistration(
+                                  card.user_card_id,
+                                  rule.rule_id,
+                                  !isReg
+                                )
+                              }
+                            >
+                              {isReg ? "✓ ลงทะเบียนแล้ว" : "ติ๊กลงทะเบียน"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Annual Fee Waiver Tracker */}
+                  {(card.waiver_spend_target || card.waiver_tx_target) && (
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: "var(--radius-md)",
+                        background: "var(--bg-app)",
+                        border: "1px solid var(--border)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8,
+                      }}
+                    >
+                      <div className="counter-row">
+                        <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                          ยอดสะสมเวฟรายปี
+                        </div>
+                        <button
+                          type="button"
+                          className={`chip-btn ${
+                            card.prioritize_for_waiver ? "badge-promo" : "badge-neutral"
+                          }`}
+                          onClick={() =>
+                            onUpdateCard(card.user_card_id, {
+                              prioritize_for_waiver: !card.prioritize_for_waiver,
+                            })
+                          }
+                        >
+                          {card.prioritize_for_waiver ? "🎯 ดันเวฟอยู่" : "ดันเวฟ"}
+                        </button>
+                      </div>
+
+                      {card.waiver_spend_target && (
+                        <>
+                          <div className="counter-row">
+                            <button
+                              type="button"
+                              className="counter-btn"
+                              aria-label="ลดยอดเวฟ 5,000 บาท"
+                              onClick={() =>
+                                onUpdateCard(card.user_card_id, {
+                                  ytd_spend_thb: Math.max(0, card.ytd_spend_thb - 5000),
+                                })
+                              }
+                            >
+                              −
+                            </button>
+                            <div style={{ textAlign: "center" }}>
+                              <div style={{ fontWeight: 700, fontSize: 15 }}>
+                                {card.ytd_spend_thb.toLocaleString()} /{" "}
+                                {card.waiver_spend_target.toLocaleString()} บ.
+                              </div>
+                              <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+                                คงเหลือ{" "}
+                                {(card.remaining_waiver_spend_thb ?? 0).toLocaleString()} บ. ({spendPct}%)
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="counter-btn"
+                              aria-label="เพิ่มยอดเวฟ 5,000 บาท"
+                              onClick={() =>
+                                onUpdateCard(card.user_card_id, {
+                                  ytd_spend_thb: card.ytd_spend_thb + 5000,
+                                })
+                              }
+                            >
+                              +
+                            </button>
+                          </div>
+                          <div className="progress-track">
+                            <div className="progress-fill" style={{ width: `${spendPct}%` }} />
+                          </div>
+                        </>
+                      )}
+
+                      {card.waiver_tx_target && (
+                        <>
+                          <div className="counter-row">
+                            <button
+                              type="button"
+                              className="counter-btn"
+                              aria-label="ลดจำนวนครั้งเวฟ"
+                              onClick={() =>
+                                onUpdateCard(card.user_card_id, {
+                                  ytd_tx_count: Math.max(0, card.ytd_tx_count - 1),
+                                })
+                              }
+                            >
+                              −
+                            </button>
+                            <div style={{ textAlign: "center" }}>
+                              <div style={{ fontWeight: 700, fontSize: 15 }}>
+                                {card.ytd_tx_count} / {card.waiver_tx_target} ครั้ง
+                              </div>
+                              <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+                                เหลือ {card.remaining_waiver_tx_count ?? 0} ครั้ง ({txPct}%)
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="counter-btn"
+                              aria-label="เพิ่มจำนวนครั้งเวฟ"
+                              onClick={() =>
+                                onUpdateCard(card.user_card_id, {
+                                  ytd_tx_count: card.ytd_tx_count + 1,
+                                })
+                              }
+                            >
+                              +
+                            </button>
+                          </div>
+                          <div className="progress-track">
+                            <div className="progress-fill" style={{ width: `${txPct}%` }} />
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Perks Accordion */}
+                  <div
+                    style={{
+                      borderRadius: "var(--radius-md)",
+                      border: "1px solid var(--border)",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="accordion-trigger"
+                      style={{ minHeight: 48, padding: "8px 12px" }}
+                      onClick={() =>
+                        setPerksOpen((prev) => ({
+                          ...prev,
+                          [card.user_card_id]: !prev[card.user_card_id],
+                        }))
+                      }
+                    >
+                      <span style={{ fontWeight: 700, fontSize: 14.5 }}>
+                        สรุปสิทธิ์เสริม & ค่าธรรมเนียม
+                      </span>
+                      <IconChevron rotated={Boolean(perksOpen[card.user_card_id])} size={16} />
+                    </button>
+                    {perksOpen[card.user_card_id] && (
+                      <div className="accordion-body" style={{ padding: "10px 12px" }}>
+                        <div>
+                          • ค่าธรรมเนียมรายปี:{" "}
+                          {card.annual_fee_thb === 0
+                            ? "ฟรีตลอดชีพ"
+                            : `${card.annual_fee_thb.toLocaleString()} บ./ปี`}
+                        </div>
+                        {perks.map((p) => (
+                          <div key={p.rule_id} style={{ marginTop: 4 }}>
+                            • <strong>{p.title}:</strong> {p.notes ?? "-"}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })}
+
+        {/* Lower Settings Section (Always placed at bottom of My Cards tab) */}
+        <section className="budny-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <h2 className="card-title">การตั้งค่ากระเป๋าบัตรและรูปภาพ</h2>
+
+          <div className="counter-row">
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>โหมดรูปหน้าบัตร</div>
+              <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
+                {useWebImages
+                  ? "รูปจริงจากเว็บธนาคาร (ค่าเริ่มต้น)"
+                  : "สำรองจากกราฟิกออฟไลน์ SVG"}
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={useWebImages}
+              aria-label="สลับโหมดรูปหน้าบัตร"
+              className={`switch-btn ${useWebImages ? "is-checked is-on-mint" : ""}`}
+              onClick={() => onToggleWebImages(!useWebImages)}
+            >
+              <span className="switch-knob" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="btn-primary-soft"
+            disabled={resetting}
+            onClick={handleMonthlyResetClick}
+          >
+            {resetting ? "กำลังรีเซ็ต..." : "🔄 รีเซ็ตขึ้นเดือนใหม่ (ล้างเพดานเต็ม & สิทธิ์รายเดือน)"}
+          </button>
+        </section>
+      </main>
+    </div>
+  );
+}
