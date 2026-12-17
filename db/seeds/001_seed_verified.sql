@@ -25,30 +25,37 @@ ON CONFLICT (code) DO UPDATE SET
 INSERT INTO budny.credit_cards (
     code, issuer_bank, card_name, network, primary_currency_id,
     annual_fee_thb, waiver_spend_target, waiver_tx_target,
-    fx_fee_pct, dcc_fee_pct, supports_selectable_cat, is_active
+    fx_fee_pct, dcc_fee_pct, supports_selectable_cat, image_url, is_active
 )
 VALUES
     ('UOB_ONE', 'UOB', 'UOB One', 'VISA',
      (SELECT id FROM budny.reward_currencies WHERE code = 'THB_CASHBACK'),
-     2000.00, 60000.00, NULL, 2.50, 1.00, FALSE, TRUE),
+     2000.00, 60000.00, NULL, 2.50, 1.00, FALSE,
+     'https://www.uob.co.th/assets/web-resources/images/personal/cards/index/product-category/credit-cards/uob-one-card.jpg', TRUE),
     ('CARDX_ULTRA', 'CardX', 'CardX ULTRA', 'VISA',
      (SELECT id FROM budny.reward_currencies WHERE code = 'POINTX'),
-     5000.00, 100000.00, NULL, 2.50, 1.00, FALSE, TRUE),
+     5000.00, 100000.00, NULL, 2.50, 1.00, FALSE,
+     'https://cdx-prod-ssc-frontend.cardx.co.th/new_ultra_item_image_1863x1174px_3fb8ef693f.png', TRUE),
     ('CARDX_UP2ME', 'CardX', 'CardX UP2ME', 'MASTERCARD',
      (SELECT id FROM budny.reward_currencies WHERE code = 'POINTX'),
-     0.00, NULL, NULL, 2.50, 1.00, TRUE, TRUE),
+     0.00, NULL, NULL, 2.50, 1.00, TRUE,
+     'https://www.checkraka.com/uploaded/logo/24/2424ccbac371be4b225eb449cbcc2a7a.webp', TRUE),
     ('KBANK_TITANIUM', 'KBank', 'KBank Titanium Mastercard', 'MASTERCARD',
      (SELECT id FROM budny.reward_currencies WHERE code = 'THB_CASHBACK'),
-     1600.00, 20000.00, 12, 2.50, 1.00, FALSE, TRUE),
+     1600.00, 20000.00, 12, 2.50, 1.00, FALSE,
+     'https://www.checkraka.com/uploaded/logo/25/25dec72c172e1ec5c3edb861a172eb28.webp', TRUE),
     ('BBL_M_LUXE', 'Bangkok Bank', 'Bangkok Bank M Luxe Visa Signature', 'VISA',
      (SELECT id FROM budny.reward_currencies WHERE code = 'M_POINT'),
-     4000.00, 400000.00, NULL, 2.50, 1.00, FALSE, TRUE),
+     4000.00, 400000.00, NULL, 2.50, 1.00, FALSE,
+     'https://www.checkraka.com/uploaded/logo/a3/a336aca9fd7961384ec2722b054f8672.webp', TRUE),
     ('KRUNGSRI_HOMEPRO', 'Krungsri', 'Krungsri HomePro Visa Platinum', 'VISA',
      (SELECT id FROM budny.reward_currencies WHERE code = 'KRUNGSRI_POINT'),
-     802.50, NULL, 1, 2.50, 1.00, FALSE, TRUE),
+     802.50, NULL, 1, 2.50, 1.00, FALSE,
+     'https://www.krungsricard.com/getattachment/08a2deb5-1ea1-4b92-90bb-fc363f11af29/Homepro-Visa-Platinum-(2).png?lang=th-TH&ext=.png', TRUE),
     ('KTC_CREDIT', 'KTC', 'KTC (Visa / Mastercard / UnionPay)', 'MULTI',
      (SELECT id FROM budny.reward_currencies WHERE code = 'KTC_FOREVER'),
-     0.00, NULL, NULL, 2.50, 1.00, FALSE, TRUE)
+     0.00, NULL, NULL, 2.50, 1.00, FALSE,
+     'https://www.ktc.co.th/upload/pub/media/sites/creditcard/img/new-cards/KTC-VISA-PLATINUM-newdesign.webp', TRUE)
 ON CONFLICT (code) DO UPDATE SET
     issuer_bank = EXCLUDED.issuer_bank,
     card_name = EXCLUDED.card_name,
@@ -60,6 +67,7 @@ ON CONFLICT (code) DO UPDATE SET
     fx_fee_pct = EXCLUDED.fx_fee_pct,
     dcc_fee_pct = EXCLUDED.dcc_fee_pct,
     supports_selectable_cat = EXCLUDED.supports_selectable_cat,
+    image_url = EXCLUDED.image_url,
     is_active = EXCLUDED.is_active;
 
 -- 3. Categories (Main & UP2ME Selectable Categories)

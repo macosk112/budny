@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface CardVisualProps {
   cardCode: string;
@@ -80,6 +80,16 @@ export function CardVisual({
 }: CardVisualProps) {
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    setImgFailed(false);
+    setImgLoaded(false);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setImgLoaded(true);
+    }
+  }, [imageUrl, useWebImages]);
 
   const palette = CARD_PALETTES[cardCode] ?? {
     bg1: "#EEF3F1",
@@ -165,6 +175,7 @@ export function CardVisual({
       {/* Layer 1 & 2: User custom image or bank web image */}
       {showWebImage && (
         <img
+          ref={imgRef}
           src={imageUrl ?? ""}
           alt={cardName}
           loading="lazy"
