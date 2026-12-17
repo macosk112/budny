@@ -164,15 +164,15 @@ ON CONFLICT (code) DO UPDATE SET
     mcc_code = EXCLUDED.mcc_code,
     sort_order = EXCLUDED.sort_order;
 
--- 6. Interim Single User: RealTest ONLY
+-- 6. Interim Single User: ผู้ใช้ทดสอบ ONLY
 INSERT INTO budny.users (
     username, email, email_verified_at, display_name, account_status, auth_provider, ui_preferences
 )
 VALUES (
-    'RealTest',
+    'ผู้ใช้ทดสอบ',
     'realtest@budny.local',
     NOW(),
-    'RealTest',
+    'ผู้ใช้ทดสอบ',
     'ACTIVE',
     'INTERIM_BYPASS',
     '{"use_web_images": true, "category_order": [], "merchant_order": {}, "simulate_birthday_month": false}'::jsonb
@@ -189,7 +189,7 @@ INSERT INTO budny.user_strategies (
     only_carried_cards_in_store, ignore_unregistered_promos
 )
 VALUES (
-    (SELECT id FROM budny.users WHERE username = 'RealTest'),
+    (SELECT id FROM budny.users WHERE username = 'ผู้ใช้ทดสอบ'),
     'ค่าเริ่มต้น (สมดุลตามมูลค่าจริง)',
     TRUE,
     'BALANCED_EFFECTIVE_VALUE',
@@ -209,7 +209,7 @@ SELECT
     rc.default_thb_value
 FROM budny.users u
 CROSS JOIN budny.reward_currencies rc
-WHERE u.username = 'RealTest'
+WHERE u.username = 'ผู้ใช้ทดสอบ'
 ON CONFLICT (user_id, currency_id) DO NOTHING;
 
 -- 9. Link all 7 Cards to RealTest (owned & carried by default, UP2ME default Travel)
@@ -217,7 +217,7 @@ INSERT INTO budny.user_cards (
     user_id, card_id, is_owned, is_carried, selected_category_id, sort_order
 )
 SELECT
-    (SELECT id FROM budny.users WHERE username = 'RealTest'),
+    (SELECT id FROM budny.users WHERE username = 'ผู้ใช้ทดสอบ'),
     cc.id,
     TRUE,
     TRUE,

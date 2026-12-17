@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { INTERIM_USERNAME } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
@@ -21,7 +22,7 @@ export async function POST(req: NextRequest) {
          SELECT uc.id AS user_card_id
          FROM budny.user_cards uc
          JOIN budny.users u ON u.id = uc.user_id
-         WHERE uc.id = $1 AND lower(u.username) = 'realtest'
+         WHERE uc.id = $1 AND u.username = $4
          LIMIT 1
        )
        INSERT INTO budny.user_promo_registrations (user_card_id, rule_id, status, registered_at)
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
        ON CONFLICT (user_card_id, rule_id)
        DO UPDATE SET status = EXCLUDED.status, registered_at = NOW()
        RETURNING id`,
-      [userCardId, ruleId, status]
+      [userCardId, ruleId, status, INTERIM_USERNAME]
     );
 
     if (rows.length === 0) {

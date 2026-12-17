@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { INTERIM_USERNAME } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
          JOIN budny.users u ON u.id = uc.user_id
          JOIN budny.card_cap_groups cg ON cg.card_id = uc.card_id
          WHERE uc.id = $1
-           AND lower(u.username) = 'realtest'
+           AND u.username = $6
            AND cg.id = $2
          LIMIT 1
        )
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
          used_value = COALESCE($4, budny.user_cap_usage.used_value),
          updated_at = NOW()
        RETURNING period_key`,
-      [userCardId, capGroupId, customPeriodKey, usedValue, isCapFull]
+      [userCardId, capGroupId, customPeriodKey, usedValue, isCapFull, INTERIM_USERNAME]
     );
 
     if (rows.length === 0) {

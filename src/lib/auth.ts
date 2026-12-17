@@ -1,6 +1,8 @@
 import { query } from "./db";
 import type { UiPreferences, UserProfile } from "./types";
 
+export const INTERIM_USERNAME = "ผู้ใช้ทดสอบ";
+
 const DEFAULT_UI_PREFS: UiPreferences = {
   use_web_images: true,
   category_order: [],
@@ -10,7 +12,7 @@ const DEFAULT_UI_PREFS: UiPreferences = {
 
 /**
  * Interim single-user resolver:
- * Always resolves the sole test account `RealTest` without login/authorization.
+ * Always resolves the sole test account `ผู้ใช้ทดสอบ` without login/authorization.
  */
 export async function getCurrentUser(): Promise<UserProfile> {
   const rows = await query<{
@@ -22,12 +24,13 @@ export async function getCurrentUser(): Promise<UserProfile> {
   }>(
     `SELECT id, username, display_name, birth_month, ui_preferences
      FROM budny.users
-     WHERE lower(username) = 'realtest'
-     LIMIT 1`
+     WHERE username = $1
+     LIMIT 1`,
+    [INTERIM_USERNAME]
   );
 
   if (rows.length === 0) {
-    throw new Error("Interim user 'RealTest' not found in budny.users");
+    throw new Error(`Interim user '${INTERIM_USERNAME}' not found in budny.users`);
   }
 
   const row = rows[0];

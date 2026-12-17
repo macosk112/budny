@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { INTERIM_USERNAME } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 const VALID_MODES = new Set([
@@ -49,13 +50,14 @@ export async function PATCH(req: NextRequest) {
 
     if (stratUpdates.length > 0) {
       stratUpdates.push(`updated_at = NOW()`);
+      stratValues.push(INTERIM_USERNAME);
       tasks.push(
         query(
           `UPDATE budny.user_strategies s
            SET ${stratUpdates.join(", ")}
            FROM budny.users u
            WHERE s.user_id = u.id
-             AND lower(u.username) = 'realtest'
+             AND u.username = $${sIdx}
              AND s.is_active = TRUE`,
           stratValues
         )
@@ -77,11 +79,11 @@ export async function PATCH(req: NextRequest) {
             `INSERT INTO budny.user_currency_valuations (user_id, currency_id, valuation_mode, thb_per_unit)
              SELECT u.id, $1, $2, $3
              FROM budny.users u
-             WHERE lower(u.username) = 'realtest'
+             WHERE u.username = $4
              LIMIT 1
              ON CONFLICT (user_id, currency_id)
              DO UPDATE SET valuation_mode = EXCLUDED.valuation_mode, thb_per_unit = EXCLUDED.thb_per_unit`,
-            [currencyId, valMode, thbPerUnit]
+            [currencyId, valMode, thbPerUnit, INTERIM_USERNAME]
           )
         );
       }
@@ -110,11 +112,12 @@ export async function PATCH(req: NextRequest) {
 
     if (userUpdates.length > 0) {
       userUpdates.push(`updated_at = NOW()`);
+      userValues.push(INTERIM_USERNAME);
       tasks.push(
         query(
           `UPDATE budny.users
            SET ${userUpdates.join(", ")}
-           WHERE lower(username) = 'realtest'`,
+           WHERE username = $${uIdx}`,
           userValues
         )
       );
