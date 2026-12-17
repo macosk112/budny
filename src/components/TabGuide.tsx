@@ -186,7 +186,7 @@ export function TabGuide({ payload }: TabGuideProps) {
                   <span className="mono-text">user_service_bindings</span> สำหรับ{" "}
                   <strong>{payload.user.username}</strong> — แนะนำผูก:
                   <div style={{ marginTop: 6 }}>
-                    • YouTube / Netflix / Google AI Pro → <strong>CardX ULTRA (x5)</strong>
+                    • YouTube / Netflix / AI &amp; แอปรายเดือน (App Store / Google Play) → <strong>CardX ULTRA (x5)</strong>
                     <br />• Grab / GrabFood / myAIS / True iService → <strong>UOB One</strong>
                     <br />• TrueMoney (ตั้งแต่ 1 ม.ค. 2027) → หลีกเลี่ยง UOB One (ได้ 0%)
                   </div>

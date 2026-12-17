@@ -566,7 +566,7 @@ export function BudnyApp() {
             onClick={() => setActiveTab("pick")}
           >
             <IconSparkCard />
-            <span className="nav-label">ใช้บัตรนี้</span>
+            <span className="nav-label">บัตรนี้</span>
           </button>
 
           <button

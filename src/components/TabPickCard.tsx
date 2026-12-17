@@ -54,6 +54,7 @@ export function TabPickCard({
   onSavePreferences,
 }: TabPickCardProps) {
   const [selectedCategoryCode, setSelectedCategoryCode] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
   const [isReordering, setIsReordering] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
   const [conditionsByMerchant, setConditionsByMerchant] = useState<
@@ -93,6 +94,23 @@ export function TabPickCard({
     selectedCategoryCode,
     payload.user.ui_preferences.merchant_order,
   ]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const isSearchActive = normalizedQuery.length > 0;
+
+  const visibleMerchants = useMemo(() => {
+    if (!normalizedQuery) return orderedMerchants;
+    return orderedMerchants.filter((m) => {
+      const name = m.name.toLowerCase();
+      const subtitle = (m.subtitle ?? "").toLowerCase();
+      const code = m.code.toLowerCase();
+      return (
+        name.includes(normalizedQuery) ||
+        subtitle.includes(normalizedQuery) ||
+        code.includes(normalizedQuery)
+      );
+    });
+  }, [orderedMerchants, normalizedQuery]);
 
   const anyCapFull = payload.capStatuses.some((c) => c.is_cap_full);
   const birthdayActive = isBirthdayMonthActive(payload);
@@ -177,9 +195,46 @@ export function TabPickCard({
         <div className="header-top-row">
           <div className="brand-row">
             <img src="/logo-mark.png" alt="budny" className="brand-logo-thumb" />
-            <div>
-              <h1 className="app-header-title">budny</h1>
-            </div>
+            <button
+              type="button"
+              className={`chip-btn header-strategy-chip ${stratChip.badgeClass}`}
+              data-action="jump-strategy"
+              onClick={() => onJumpTab("strategy")}
+            >
+              {stratChip.label}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="chip-btn badge-neutral header-user-chip"
+            onClick={() => onJumpTab("cards")}
+          >
+            👤 {payload.user.username}
+          </button>
+        </div>
+
+        {/* Sub Row: Status Chips (left) & Reorder Button under Username (right) */}
+        <div className="header-sub-row">
+          <div className="header-status-left">
+            {birthdayActive && (
+              <button
+                type="button"
+                className="chip-btn badge-pink"
+                onClick={() => onJumpTab("strategy")}
+              >
+                🎂 เดือนเกิด
+              </button>
+            )}
+            {anyCapFull && (
+              <button
+                type="button"
+                className="chip-btn badge-warn"
+                onClick={() => onJumpTab("cards")}
+              >
+                ⚠️ มีบัตรเพดานเต็ม
+              </button>
+            )}
           </div>
 
           <div className="header-actions">
@@ -209,48 +264,11 @@ export function TabPickCard({
                 data-action="toggle-reorder"
                 onClick={() => setIsReordering(true)}
               >
-                <IconReorder size={15} />
+                <IconReorder size={14} />
                 จัดเรียง
               </button>
             )}
           </div>
-        </div>
-
-        {/* Status Chips */}
-        <div className="status-chips-row">
-          <button
-            type="button"
-            className={`chip-btn ${stratChip.badgeClass}`}
-            data-action="jump-strategy"
-            onClick={() => onJumpTab("strategy")}
-          >
-            {stratChip.label}
-          </button>
-          {birthdayActive && (
-            <button
-              type="button"
-              className="chip-btn badge-pink"
-              onClick={() => onJumpTab("strategy")}
-            >
-              🎂 เดือนเกิด
-            </button>
-          )}
-          {anyCapFull && (
-            <button
-              type="button"
-              className="chip-btn badge-warn"
-              onClick={() => onJumpTab("cards")}
-            >
-              ⚠️ มีบัตรเพดานเต็ม
-            </button>
-          )}
-          <button
-            type="button"
-            className="chip-btn badge-neutral"
-            onClick={() => onJumpTab("cards")}
-          >
-            👤 {payload.user.username}
-          </button>
         </div>
       </header>
 
@@ -301,9 +319,83 @@ export function TabPickCard({
         ))}
       </nav>
 
+      {/* Compact Merchant Search Bar */}
+      <div className="merchant-search-wrap">
+        <div className="merchant-search-box">
+          <svg
+            className="merchant-search-icon"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <line x1="20" y1="20" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="search"
+            className="merchant-search-input"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="ค้นหาร้านค้า..."
+            aria-label="ค้นหาร้านค้า"
+            data-action="search-merchants"
+          />
+          {searchQuery.length > 0 && (
+            <button
+              type="button"
+              className="merchant-search-clear"
+              onClick={() => setSearchQuery("")}
+              aria-label="ล้างคำค้นหา"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Main Feed */}
       <main className="feed-container">
-        {orderedMerchants.map((merchant, idx) => {
+        {visibleMerchants.length === 0 ? (
+          <div className="budny-card" style={{ textAlign: "center", padding: "18px 14px" }}>
+            <div style={{ fontWeight: 700, fontSize: 15, color: "var(--text-primary)" }}>
+              ไม่พบร้านค้าที่ตรงกับคำค้นหา
+            </div>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                flexWrap: "wrap",
+                gap: 8,
+                marginTop: 10,
+              }}
+            >
+              <button
+                type="button"
+                className="btn-soft btn-sm"
+                onClick={() => setSearchQuery("")}
+              >
+                ล้างคำค้นหา
+              </button>
+              {selectedCategoryCode !== "ALL" && (
+                <button
+                  type="button"
+                  className="btn-primary-soft btn-sm"
+                  onClick={() => setSelectedCategoryCode("ALL")}
+                >
+                  ค้นหาในทุกหมวดหมู่
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          visibleMerchants.map((merchant, idx) => {
+          const canReorderMerchant = isReordering && !isSearchActive;
           const cond = getCondition(merchant);
           const scored = scoreMerchantCards(merchant, payload, cond);
           if (scored.length === 0) return null;
@@ -322,12 +414,16 @@ export function TabPickCard({
             <article
               key={merchant.id}
               className={`budny-card ${dragMerchantCode === merchant.code ? "is-dragging" : ""}`}
-              draggable={isReordering}
-              onDragStart={() => setDragMerchantCode(merchant.code)}
-              onDragOver={(e) => {
-                if (isReordering) e.preventDefault();
+              draggable={canReorderMerchant}
+              onDragStart={() => {
+                if (canReorderMerchant) setDragMerchantCode(merchant.code);
               }}
-              onDrop={() => handleDropMerchant(merchant.code)}
+              onDragOver={(e) => {
+                if (canReorderMerchant) e.preventDefault();
+              }}
+              onDrop={() => {
+                if (canReorderMerchant) void handleDropMerchant(merchant.code);
+              }}
               onDragEnd={() => setDragMerchantCode(null)}
             >
               <div className="card-header-row">
@@ -339,7 +435,7 @@ export function TabPickCard({
                 </div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  {isReordering ? (
+                  {canReorderMerchant ? (
                     <>
                       <button
                         type="button"
@@ -353,7 +449,7 @@ export function TabPickCard({
                       <button
                         type="button"
                         className="btn-soft btn-sm"
-                        disabled={idx === orderedMerchants.length - 1}
+                        disabled={idx === visibleMerchants.length - 1}
                         aria-label={`เลื่อน ${merchant.name} ลง`}
                         onClick={() => moveMerchant(idx, 1)}
                       >
@@ -624,7 +720,8 @@ export function TabPickCard({
               )}
             </article>
           );
-        })}
+        })
+        )}
       </main>
     </div>
   );

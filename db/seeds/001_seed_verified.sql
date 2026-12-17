@@ -141,8 +141,8 @@ VALUES
     ((SELECT id FROM budny.categories WHERE code = 'ENTERTAINMENT'), 'SF_CINEMA', 'SF Cinema', 'โรงภาพยนตร์เครือ SF (ยกเว้น Emprive'')', 'CINEMA', FALSE, 'THB', '7832', 43),
     ((SELECT id FROM budny.categories WHERE code = 'ENTERTAINMENT'), 'MAJOR_GAMING', 'Major Cineplex & Gaming', 'โรงภาพยนตร์อื่นๆ & เติมเกม', 'CINEMA', FALSE, 'THB', '7832', 44),
 
-    ((SELECT id FROM budny.categories WHERE code = 'IT_CLOUD'), 'GOOGLE_AI_PRO', 'Google AI Pro', 'Gemini Advanced (ร้านค้าจดทะเบียน ตปท.)', 'CLOUD_AI', TRUE, 'THB', '7372', 50),
-    ((SELECT id FROM budny.categories WHERE code = 'IT_CLOUD'), 'GOOGLE_CLOUD', 'Google Cloud Platform', 'GCP (ร้านค้าจดทะเบียน ตปท.)', 'CLOUD_AI', TRUE, 'THB', '7372', 51),
+    ((SELECT id FROM budny.categories WHERE code = 'IT_CLOUD'), 'GOOGLE_AI_PRO', 'AI & แอปรายเดือน (App Store / Google Play)', 'Gemini / ChatGPT / iCloud+ / Google One (THB ตปท. • เว็บตรง/EEA อาจไม่ได้ x5)', 'CLOUD_AI', TRUE, 'THB', '7372', 50),
+    ((SELECT id FROM budny.categories WHERE code = 'IT_CLOUD'), 'GOOGLE_CLOUD', 'Cloud / Hosting & ซอฟต์แวร์เว็บตรง', 'Google Cloud / AWS / Adobe / Microsoft 365 / Vercel (THB ตปท. • ถ้าตัด USD ดูหมวด Non-THB)', 'CLOUD_AI', TRUE, 'THB', '7372', 51),
 
     ((SELECT id FROM budny.categories WHERE code = 'TRAVEL_HEALTH'), 'SONO_HOTELS', 'SONO Hotels & Resorts Asia', 'จองตรง sonohotelsresortsasia.com', 'HOTEL', FALSE, 'THB', '7011', 60),
     ((SELECT id FROM budny.categories WHERE code = 'TRAVEL_HEALTH'), 'AIRLINES_PAYSAVE', 'สายการบินที่ร่วมเปย์เซฟ', 'AirAsia / Lion Air / Nok Air / Bangkok Airways / Thai Vietjet', 'AIRLINE', FALSE, 'THB', '4511', 61),
