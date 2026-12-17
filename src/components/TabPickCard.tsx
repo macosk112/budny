@@ -15,6 +15,7 @@ interface TabPickCardProps {
   payload: BootstrapPayload;
   onJumpTab: (tab: "pick" | "cards" | "strategy" | "guide") => void;
   onZoomCard: (card: WalletCard) => void;
+  onOpenGreeting: () => void;
   onSavePreferences: (patch: {
     category_order?: string[];
     merchant_order?: Record<string, string[]>;
@@ -51,6 +52,7 @@ export function TabPickCard({
   payload,
   onJumpTab,
   onZoomCard,
+  onOpenGreeting,
   onSavePreferences,
 }: TabPickCardProps) {
   const [selectedCategoryCode, setSelectedCategoryCode] = useState<string>("ALL");
@@ -192,82 +194,95 @@ export function TabPickCard({
     <div>
       {/* Sticky Header */}
       <header className="sticky-header">
-        <div className="header-top-row">
-          <div className="brand-row">
-            <img src="/logo-mark.png" alt="budny" className="brand-logo-thumb" />
-            <button
-              type="button"
-              className={`chip-btn header-strategy-chip ${stratChip.badgeClass}`}
-              data-action="jump-strategy"
-              onClick={() => onJumpTab("strategy")}
-            >
-              {stratChip.label}
-            </button>
-          </div>
-
+        <div className="header-layout">
           <button
             type="button"
-            className="chip-btn badge-neutral header-user-chip"
-            onClick={() => onJumpTab("cards")}
+            className="brand-logo-btn"
+            aria-label="แสดงหน้าจอต้อนรับ budny"
+            data-action="open-greeting"
+            onClick={onOpenGreeting}
           >
-            👤 {payload.user.username}
+            <img src="/logo-mark.png" alt="budny" className="brand-logo-thumb" />
           </button>
-        </div>
 
-        {/* Sub Row: Status Chips (left) & Reorder Button under Username (right) */}
-        <div className="header-sub-row">
-          <div className="header-status-left">
-            {birthdayActive && (
+          <div className="header-right-col">
+            <div className="header-top-row">
+              <div className="brand-row">
+                <button
+                  type="button"
+                  className={`chip-btn header-strategy-chip ${stratChip.badgeClass}`}
+                  data-action="jump-strategy"
+                  onClick={() => onJumpTab("strategy")}
+                >
+                  {stratChip.label}
+                </button>
+              </div>
+
               <button
                 type="button"
-                className="chip-btn badge-pink"
-                onClick={() => onJumpTab("strategy")}
-              >
-                🎂 เดือนเกิด
-              </button>
-            )}
-            {anyCapFull && (
-              <button
-                type="button"
-                className="chip-btn badge-warn"
+                className="chip-btn badge-neutral header-user-chip"
                 onClick={() => onJumpTab("cards")}
               >
-                ⚠️ มีบัตรเพดานเต็ม
+                👤 {payload.user.username}
               </button>
-            )}
-          </div>
+            </div>
 
-          <div className="header-actions">
-            {isReordering ? (
-              <>
-                <button
-                  type="button"
-                  className="btn-soft btn-sm"
-                  data-action="reset-order"
-                  onClick={handleResetOrder}
-                >
-                  รีเซ็ตลำดับ
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary-soft btn-sm"
-                  data-action="finish-reorder"
-                  onClick={() => setIsReordering(false)}
-                >
-                  เสร็จสิ้น
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="btn-soft btn-sm"
-                data-action="toggle-reorder"
-                onClick={() => setIsReordering(true)}
-              >
-                <IconReorder size={14} />
-                จัดเรียง
-              </button>
-            )}
+            {/* Sub Row: Status Chips (left) & Reorder Button under Username (right) */}
+            <div className="header-sub-row">
+              <div className="header-status-left">
+                {birthdayActive && (
+                  <button
+                    type="button"
+                    className="chip-btn badge-pink"
+                    onClick={() => onJumpTab("strategy")}
+                  >
+                    🎂 เดือนเกิด
+                  </button>
+                )}
+                {anyCapFull && (
+                  <button
+                    type="button"
+                    className="chip-btn badge-warn"
+                    onClick={() => onJumpTab("cards")}
+                  >
+                    ⚠️ มีบัตรเพดานเต็ม
+                  </button>
+                )}
+              </div>
+
+              <div className="header-actions">
+                {isReordering ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-soft btn-sm"
+                      data-action="reset-order"
+                      onClick={handleResetOrder}
+                    >
+                      รีเซ็ตลำดับ
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary-soft btn-sm"
+                      data-action="finish-reorder"
+                      onClick={() => setIsReordering(false)}
+                    >
+                      เสร็จสิ้น
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-soft btn-sm"
+                    data-action="toggle-reorder"
+                    onClick={() => setIsReordering(true)}
+                  >
+                    <IconReorder size={14} />
+                    จัดเรียง
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </header>

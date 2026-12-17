@@ -124,6 +124,10 @@ select {
   transition: opacity 0.22s ease, visibility 0.22s ease;
 }
 
+.greeting-overlay.is-manual {
+  cursor: pointer;
+}
+
 .greeting-overlay.is-fading {
   opacity: 0;
   visibility: hidden;
@@ -177,6 +181,13 @@ select {
   letter-spacing: 0.04em;
 }
 
+.greeting-tap-hint {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
 @keyframes budnyLightSweep {
   0% {
     left: -90%;
@@ -203,6 +214,44 @@ select {
   padding: 12px 16px 10px;
 }
 
+.header-layout {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.brand-logo-btn {
+  flex-shrink: 0;
+  width: 72px;
+  height: 72px;
+  aspect-ratio: 1 / 1;
+  align-self: center;
+  padding: 0;
+  border: 1px solid rgba(30, 50, 60, 0.1);
+  border-radius: 14px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.13s ease, box-shadow 0.15s ease;
+}
+
+.brand-logo-btn:active {
+  transform: scale(0.96);
+}
+
+.header-right-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .header-top-row {
   display: flex;
   align-items: center;
@@ -219,14 +268,10 @@ select {
 }
 
 .brand-logo-thumb {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  border: 1px solid rgba(30, 50, 60, 0.1);
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  background: var(--bg-card);
-  box-shadow: var(--shadow-card);
-  flex-shrink: 0;
+  display: block;
 }
 
 .header-strategy-chip {
@@ -253,7 +298,7 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 0;
 }
 
 .header-status-left {

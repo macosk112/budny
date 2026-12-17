@@ -53,6 +53,7 @@ export function BudnyApp() {
   const [offlineFallback, setOfflineFallback] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("pick");
+  const [manualGreeting, setManualGreeting] = useState(false);
   const [zoomedCard, setZoomedCard] = useState<WalletCard | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -489,7 +490,11 @@ export function BudnyApp() {
 
   return (
     <div className="app-outer">
-      <GreetingSplash isReady={!loading || Boolean(payload)} />
+      <GreetingSplash
+        isReady={!loading || Boolean(payload)}
+        manualOpen={manualGreeting}
+        onDismissManual={() => setManualGreeting(false)}
+      />
 
       <div className="app-shell">
         {offlineFallback && (
@@ -528,6 +533,7 @@ export function BudnyApp() {
                 payload={payload}
                 onJumpTab={setActiveTab}
                 onZoomCard={setZoomedCard}
+                onOpenGreeting={() => setManualGreeting(true)}
                 onSavePreferences={handleSavePreferences}
               />
             )}

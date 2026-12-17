@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 interface GreetingSplashProps {
   isReady: boolean;
+  manualOpen?: boolean;
+  onDismissManual?: () => void;
 }
 
-export function GreetingSplash({ isReady }: GreetingSplashProps) {
+export function GreetingSplash({
+  isReady,
+  manualOpen = false,
+  onDismissManual,
+}: GreetingSplashProps) {
   const [minElapsed, setMinElapsed] = useState(false);
   const [maxElapsed, setMaxElapsed] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [manualFading, setManualFading] = useState(false);
 
   useEffect(() => {
     // ~1.05s minimum splash so the 0.85s light sweep completes cleanly while data & images preload
@@ -23,21 +30,58 @@ export function GreetingSplash({ isReady }: GreetingSplashProps) {
     };
   }, []);
 
-  const shouldFade = minElapsed && (isReady || maxElapsed);
+  const autoFading = minElapsed && (isReady || maxElapsed);
 
   useEffect(() => {
-    if (!shouldFade) return;
+    if (!autoFading) return;
     const hideTimer = window.setTimeout(() => setHidden(true), 260);
     return () => window.clearTimeout(hideTimer);
-  }, [shouldFade]);
+  }, [autoFading]);
 
-  if (hidden) return null;
+  useEffect(() => {
+    if (manualOpen) {
+      setManualFading(false);
+    }
+  }, [manualOpen]);
+
+  const dismissManual = useCallback(() => {
+    if (!manualOpen || manualFading) return;
+    setManualFading(true);
+    window.setTimeout(() => {
+      setManualFading(false);
+      onDismissManual?.();
+    }, 200);
+  }, [manualOpen, manualFading, onDismissManual]);
+
+  useEffect(() => {
+    if (!manualOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        dismissManual();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [manualOpen, dismissManual]);
+
+  if (hidden && !manualOpen) return null;
+
+  const isFading = manualOpen ? manualFading : autoFading;
 
   return (
     <div
-      className={`greeting-overlay ${shouldFade ? "is-fading" : ""}`}
-      role="status"
-      aria-label="กำลังเปิดแอป budny"
+      key={manualOpen ? "manual-greeting" : "auto-greeting"}
+      className={`greeting-overlay ${manualOpen ? "is-manual" : ""} ${
+        isFading ? "is-fading" : ""
+      }`}
+      role={manualOpen ? "dialog" : "status"}
+      aria-modal={manualOpen ? true : undefined}
+      aria-label={
+        manualOpen
+          ? "หน้าจอต้อนรับ budny แตะเพื่อกลับเข้าแอป"
+          : "กำลังเปิดแอป budny"
+      }
+      onClick={manualOpen ? dismissManual : undefined}
     >
       <div className="greeting-logo-frame">
         <img
@@ -48,6 +92,9 @@ export function GreetingSplash({ isReady }: GreetingSplashProps) {
         <div className="greeting-light-sweep" />
       </div>
       <div className="greeting-subtitle">budny · คู่หูเลือกบัตรที่คุ้มที่สุด</div>
+      {manualOpen && (
+        <div className="greeting-tap-hint">แตะที่ใดก็ได้เพื่อกลับเข้าแอป</div>
+      )}
     </div>
   );
 }
