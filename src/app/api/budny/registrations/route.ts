@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { INTERIM_USERNAME } from "@/lib/auth";
+import { getUserSqlFilter } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
@@ -17,12 +17,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid user_card_id or rule_id" }, { status: 400 });
     }
 
+    const userFilter = getUserSqlFilter(req, 4, "u");
     const rows = await query<{ id: number }>(
       `WITH owned AS (
          SELECT uc.id AS user_card_id
          FROM budny.user_cards uc
          JOIN budny.users u ON u.id = uc.user_id
-         WHERE uc.id = $1 AND u.username = $4
+         WHERE uc.id = $1 AND ${userFilter.whereClause}
          LIMIT 1
        )
        INSERT INTO budny.user_promo_registrations (user_card_id, rule_id, status, registered_at)
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest) {
        ON CONFLICT (user_card_id, rule_id)
        DO UPDATE SET status = EXCLUDED.status, registered_at = NOW()
        RETURNING id`,
-      [userCardId, ruleId, status, INTERIM_USERNAME]
+      [userCardId, ruleId, status, userFilter.paramValue]
     );
 
     if (rows.length === 0) {

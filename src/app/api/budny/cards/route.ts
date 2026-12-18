@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { INTERIM_USERNAME } from "@/lib/auth";
+import { getUserSqlFilter } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 export async function PATCH(req: NextRequest) {
@@ -62,14 +62,17 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "No valid fields provided" }, { status: 400 });
     }
 
-    values.push(userCardId, INTERIM_USERNAME);
+    const userIdIdx = idx++;
+    const userFilterIdx = idx;
+    const userFilter = getUserSqlFilter(req, userFilterIdx, "u");
+    values.push(userCardId, userFilter.paramValue);
     const updated = await query<{ id: number }>(
       `UPDATE budny.user_cards uc
        SET ${updates.join(", ")}
        FROM budny.users u
-       WHERE uc.id = $${idx++}
+       WHERE uc.id = $${userIdIdx}
          AND uc.user_id = u.id
-         AND u.username = $${idx}
+         AND ${userFilter.whereClause}
        RETURNING uc.id`,
       values
     );

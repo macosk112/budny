@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
+import { getCurrentUser, UnauthorizedUserError } from "@/lib/auth";
 import { query } from "@/lib/db";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(req);
 
     await query(
       `UPDATE budny.user_cap_usage ucu
@@ -28,6 +28,9 @@ export async function POST() {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
+    if (err instanceof UnauthorizedUserError) {
+      return NextResponse.json({ error: err.message }, { status: 401 });
+    }
     const message = err instanceof Error ? err.message : "Failed to reset monthly state";
     return NextResponse.json({ error: message }, { status: 500 });
   }

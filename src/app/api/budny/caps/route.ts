@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { INTERIM_USERNAME } from "@/lib/auth";
+import { getUserSqlFilter } from "@/lib/auth";
 import { query } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
     const usedValue =
       body.used_value !== undefined ? Math.max(0, Number(body.used_value) || 0) : null;
 
+    const userFilter = getUserSqlFilter(req, 6, "u");
     const rows = await query<{ period_key: string }>(
       `WITH target AS (
          SELECT uc.id AS user_card_id,
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest) {
          JOIN budny.users u ON u.id = uc.user_id
          JOIN budny.card_cap_groups cg ON cg.card_id = uc.card_id
          WHERE uc.id = $1
-           AND u.username = $6
+           AND ${userFilter.whereClause}
            AND cg.id = $2
          LIMIT 1
        )
@@ -51,7 +52,7 @@ export async function POST(req: NextRequest) {
          used_value = COALESCE($4, budny.user_cap_usage.used_value),
          updated_at = NOW()
        RETURNING period_key`,
-      [userCardId, capGroupId, customPeriodKey, usedValue, isCapFull, INTERIM_USERNAME]
+      [userCardId, capGroupId, customPeriodKey, usedValue, isCapFull, userFilter.paramValue]
     );
 
     if (rows.length === 0) {

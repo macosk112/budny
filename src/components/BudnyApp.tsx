@@ -15,21 +15,25 @@ import { TabMyCards } from "./TabMyCards";
 import { TabPickCard } from "./TabPickCard";
 import { TabStrategy } from "./TabStrategy";
 
-const CACHE_KEY = "budny_neon_cache_v1";
+const DEFAULT_CACHE_KEY = "budny_neon_cache_v1";
 
 type TabId = "pick" | "cards" | "strategy" | "guide";
 
-function saveCache(data: BootstrapPayload) {
+function getCacheKey(accessToken?: string): string {
+  return accessToken ? `budny_neon_cache_v1_u_${accessToken.slice(0, 10)}` : DEFAULT_CACHE_KEY;
+}
+
+function saveCache(data: BootstrapPayload, cacheKey: string) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    localStorage.setItem(cacheKey, JSON.stringify(data));
   } catch {
     // Ignore storage quota errors
   }
 }
 
-function readCache(): BootstrapPayload | null {
+function readCache(cacheKey: string): BootstrapPayload | null {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = localStorage.getItem(cacheKey);
     return raw ? (JSON.parse(raw) as BootstrapPayload) : null;
   } catch {
     return null;
@@ -47,7 +51,24 @@ function getPeriodKey(resetPeriod: string): string {
   return `${y}-${m}`;
 }
 
-export function BudnyApp() {
+interface BudnyAppProps {
+  accessToken?: string;
+}
+
+export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
+  const cacheKey = getCacheKey(accessToken);
+
+  const apiHeaders = useCallback(
+    (extra?: Record<string, string>): Record<string, string> => {
+      const headers: Record<string, string> = { ...(extra ?? {}) };
+      if (accessToken) {
+        headers["x-budny-token"] = accessToken;
+      }
+      return headers;
+    },
+    [accessToken]
+  );
+
   const [payload, setPayload] = useState<BootstrapPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [offlineFallback, setOfflineFallback] = useState(false);
@@ -78,20 +99,23 @@ export function BudnyApp() {
 
   const fetchBootstrap = useCallback(async () => {
     setErrorMsg(null);
-    const cached = readCache();
+    const cached = readCache(cacheKey);
     if (cached && !payloadRef.current) {
       setPayload(cached);
     }
 
     try {
-      const res = await fetch("/api/budny/bootstrap", { cache: "no-store" });
+      const res = await fetch("/api/budny/bootstrap", {
+        cache: "no-store",
+        headers: apiHeaders(),
+      });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
       const data = (await res.json()) as BootstrapPayload;
       setPayload(data);
       setOfflineFallback(false);
-      saveCache(data);
+      saveCache(data, cacheKey);
     } catch (err) {
       if (cached || payloadRef.current) {
         setOfflineFallback(true);
@@ -103,7 +127,7 @@ export function BudnyApp() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [cacheKey, apiHeaders]);
 
   useEffect(() => {
     fetchBootstrap();
@@ -128,10 +152,10 @@ export function BudnyApp() {
       const next = updater(previous);
       payloadRef.current = next;
       setPayload(next);
-      saveCache(next);
+      saveCache(next, cacheKey);
       return previous;
     },
-    []
+    [cacheKey]
   );
 
   async function persistCardPatch(
@@ -142,14 +166,14 @@ export function BudnyApp() {
     try {
       const res = await fetch("/api/budny/cards", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: apiHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ user_card_id: userCardId, ...patch }),
       });
       if (!res.ok) throw new Error("Save failed");
     } catch {
       if (previous) {
         setPayload(previous);
-        saveCache(previous);
+        saveCache(previous, cacheKey);
       }
       showToast("บันทึกข้อมูลบัตรไม่สำเร็จ");
     }
@@ -262,7 +286,7 @@ export function BudnyApp() {
     try {
       const res = await fetch("/api/budny/caps", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: apiHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           user_card_id: userCardId,
           cap_group_id: capGroupId,
@@ -273,7 +297,7 @@ export function BudnyApp() {
     } catch {
       if (previous) {
         setPayload(previous);
-        saveCache(previous);
+        saveCache(previous, cacheKey);
       }
       showToast("อัปเดตสถานะเพดานไม่สำเร็จ");
     }
@@ -319,7 +343,7 @@ export function BudnyApp() {
     try {
       const res = await fetch("/api/budny/registrations", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: apiHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           user_card_id: userCardId,
           rule_id: ruleId,
@@ -330,7 +354,7 @@ export function BudnyApp() {
     } catch {
       if (previous) {
         setPayload(previous);
-        saveCache(previous);
+        saveCache(previous, cacheKey);
       }
       showToast("อัปเดตการลงทะเบียนไม่สำเร็จ");
     }
@@ -343,14 +367,14 @@ export function BudnyApp() {
     try {
       const res = await fetch("/api/budny/strategy", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: apiHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(patch),
       });
       if (!res.ok) throw new Error("Save failed");
     } catch {
       if (previous) {
         setPayload(previous);
-        saveCache(previous);
+        saveCache(previous, cacheKey);
       }
       showToast("บันทึกกลยุทธ์ไม่สำเร็จ");
     }
@@ -465,12 +489,15 @@ export function BudnyApp() {
     showToast("รีเซ็ตขึ้นเดือนใหม่เรียบร้อย");
 
     try {
-      const res = await fetch("/api/budny/monthly-reset", { method: "POST" });
+      const res = await fetch("/api/budny/monthly-reset", {
+        method: "POST",
+        headers: apiHeaders(),
+      });
       if (!res.ok) throw new Error("Reset failed");
     } catch {
       if (previous) {
         setPayload(previous);
-        saveCache(previous);
+        saveCache(previous, cacheKey);
       }
       showToast("รีเซ็ตไม่สำเร็จ");
     }
