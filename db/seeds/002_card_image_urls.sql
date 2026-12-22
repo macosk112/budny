@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 002_card_image_urls.sql
--- Populates verified real card-face image URLs for all 9 credit cards.
+-- Populates verified real card-face image URLs for all 11 credit cards.
 -- ============================================================================
 
 SET search_path TO budny, public;
@@ -14,3 +14,5 @@ UPDATE budny.credit_cards SET image_url = 'https://www.krungsricard.com/getattac
 UPDATE budny.credit_cards SET image_url = 'https://www.ktc.co.th/upload/pub/media/sites/creditcard/img/new-cards/KTC-JCB-ULTIMATE-newdesign.webp' WHERE code = 'KTC_JCB_ULTIMATE';
 UPDATE budny.credit_cards SET image_url = 'https://www.ktc.co.th/upload/pub/media/sites/creditcard/img/new-cards/UPI_DIAMOND_512x324-512x324.webp' WHERE code = 'KTC_UNIONPAY_DIAMOND';
 UPDATE budny.credit_cards SET image_url = 'https://cdx-prod-ssc-frontend.cardx.co.th/Card_X_JCB_PLATINUM_Horizontal_1056x666_362cd573d4.png' WHERE code = 'CARDX_JCB_PLATINUM';
+UPDATE budny.credit_cards SET image_url = 'https://www.checkraka.com/uploaded/logo/fa/fab9a4a08886e75de8d53ab09a2c64a6.webp' WHERE code = 'KTC_DIGITAL_WORLD_MC';
+UPDATE budny.credit_cards SET image_url = 'https://www.ktc.co.th/upload/pub/media/sites/creditcard/img/new-cards/KTC-VISA-SIGNATURE-newdesign.webp' WHERE code = 'KTC_VISA_SIGNATURE';

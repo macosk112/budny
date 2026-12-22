@@ -93,6 +93,10 @@ export function TabPickCard({
   const [isReordering, setIsReordering] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
   const [regHintOpenIds, setRegHintOpenIds] = useState<Record<number, boolean>>({});
+  const [localUsageOverrides, setLocalUsageOverrides] = useState<
+    Record<string, { used_value: number; is_cap_full: boolean }>
+  >({});
+  const [savingUsageKeys, setSavingUsageKeys] = useState<Record<string, boolean>>({});
   const [conditionsByMerchant, setConditionsByMerchant] = useState<
     Record<string, ScenarioCondition>
   >({});
@@ -200,6 +204,69 @@ export function TabPickCard({
 
   function scrollCategories(delta: number) {
     catBarRef.current?.scrollBy({ left: delta, behavior: "smooth" });
+  }
+
+  function getUsageState(userCardId: number, capGroupId: number, capValue: number) {
+    const key = `${userCardId}:${capGroupId}`;
+    const override = localUsageOverrides[key];
+    if (override) {
+      return {
+        used: override.used_value,
+        isFull: override.is_cap_full || override.used_value >= capValue,
+      };
+    }
+    const status = payload.capStatuses.find(
+      (cs) => cs.user_card_id === userCardId && cs.cap_group_id === capGroupId
+    );
+    const used = status?.used_value ?? 0;
+    const isFull = Boolean(status?.is_cap_full) || used >= capValue;
+    return { used, isFull };
+  }
+
+  async function saveUsageCount(
+    userCardId: number,
+    capGroupId: number,
+    capValue: number,
+    nextUsed: number
+  ) {
+    const clampedUsed = Math.max(0, Math.min(capValue, Math.floor(nextUsed)));
+    const nextFull = clampedUsed >= capValue;
+    const key = `${userCardId}:${capGroupId}`;
+    const prevState = getUsageState(userCardId, capGroupId, capValue);
+
+    setLocalUsageOverrides((prev) => ({
+      ...prev,
+      [key]: { used_value: clampedUsed, is_cap_full: nextFull },
+    }));
+    setSavingUsageKeys((prev) => ({ ...prev, [key]: true }));
+
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (typeof window !== "undefined") {
+        const match = window.location.pathname.match(/^\/u\/([^/]+)/);
+        if (match?.[1]) {
+          headers["x-budny-token"] = decodeURIComponent(match[1]);
+        }
+      }
+      const res = await fetch("/api/budny/caps", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          user_card_id: userCardId,
+          cap_group_id: capGroupId,
+          used_value: clampedUsed,
+          is_cap_full: nextFull,
+        }),
+      });
+      if (!res.ok) throw new Error("Save usage failed");
+    } catch {
+      setLocalUsageOverrides((prev) => ({
+        ...prev,
+        [key]: { used_value: prevState.used, is_cap_full: prevState.isFull },
+      }));
+    } finally {
+      setSavingUsageKeys((prev) => ({ ...prev, [key]: false }));
+    }
   }
 
   function getCondition(m: Merchant): ScenarioCondition {
@@ -524,7 +591,33 @@ export function TabPickCard({
 
           const winner = scored[0];
           const backups = scored.slice(1);
-          const isExpanded = Boolean(expandedIds[merchant.id]);
+          const isLoungeMerchant =
+            merchant.code === "AIRPORT_LOUNGE_ALL" ||
+            payload.categories.find((c) => c.id === merchant.category_id)?.code ===
+              "AIRPORT_LOUNGE";
+          const isExpanded = isLoungeMerchant
+            ? expandedIds[merchant.id] !== false
+            : Boolean(expandedIds[merchant.id]);
+          const winnerUsageCap =
+            isLoungeMerchant &&
+            winner.primaryRule?.cap_group_id &&
+            winner.primaryRule.cap_basis === "USAGE_COUNT" &&
+            winner.primaryRule.cap_value !== null
+              ? {
+                  capGroupId: winner.primaryRule.cap_group_id,
+                  capValue: Number(winner.primaryRule.cap_value),
+                }
+              : null;
+          const winnerUsage = winnerUsageCap
+            ? getUsageState(
+                winner.walletCard.user_card_id,
+                winnerUsageCap.capGroupId,
+                winnerUsageCap.capValue
+              )
+            : null;
+          const winnerSavingKey = winnerUsageCap
+            ? `${winner.walletCard.user_card_id}:${winnerUsageCap.capGroupId}`
+            : "";
           const regPromoHint = findBetterUnregisteredPromo(
             merchant,
             payload,
@@ -850,8 +943,65 @@ export function TabPickCard({
                     )}
                   </div>
                   <div className="short-condition">{winner.shortCondition}</div>
+                  {winnerUsageCap && winnerUsage && (
+                    <div
+                      className="counter-row"
+                      style={{ marginTop: 8, gap: 6, flexWrap: "wrap" }}
+                    >
+                      <span
+                        className={`benefit-badge ${
+                          winnerUsage.isFull ? "badge-warn" : "badge-mint"
+                        }`}
+                        style={{ fontSize: 12.5 }}
+                      >
+                        ใช้ไป {winnerUsage.used}/{winnerUsageCap.capValue} ครั้ง
+                        {winnerUsage.isFull
+                          ? " (ครบสิทธิ์)"
+                          : ` · เหลือ ${winnerUsageCap.capValue - winnerUsage.used}`}
+                      </span>
+                      <div style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                        <button
+                          type="button"
+                          className="btn-soft btn-sm"
+                          disabled={winnerUsage.used <= 0 || Boolean(savingUsageKeys[winnerSavingKey])}
+                          aria-label={`ลดจำนวนครั้งที่ใช้ ${winner.walletCard.display_card_label}`}
+                          onClick={() =>
+                            void saveUsageCount(
+                              winner.walletCard.user_card_id,
+                              winnerUsageCap.capGroupId,
+                              winnerUsageCap.capValue,
+                              winnerUsage.used - 1
+                            )
+                          }
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-primary-soft btn-sm"
+                          disabled={winnerUsage.isFull || Boolean(savingUsageKeys[winnerSavingKey])}
+                          onClick={() =>
+                            void saveUsageCount(
+                              winner.walletCard.user_card_id,
+                              winnerUsageCap.capGroupId,
+                              winnerUsageCap.capValue,
+                              winnerUsage.used + 1
+                            )
+                          }
+                        >
+                          + ใช้สิทธิ์
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {isLoungeMerchant && winner.notes.length > 0 && (
+                <div className="notes-box" style={{ marginTop: 10 }}>
+                  <strong>เงื่อนไขหลัก:</strong> {winner.notes[0]}
+                </div>
+              )}
 
               {/* Inline Warning Banner */}
               {(winner.warnings.length > 0 || merchant.is_foreign_registered) && (
@@ -884,47 +1034,136 @@ export function TabPickCard({
                   {backups.length > 0 && (
                     <div>
                       <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6, color: "var(--text-secondary)" }}>
-                        บัตรทางเลือกสำรอง ({backups.length})
+                        {isLoungeMerchant
+                          ? `ลำดับสิทธิ์บัตรที่ถืออยู่ทั้งหมด (${backups.length})`
+                          : `บัตรทางเลือกสำรอง (${backups.length})`}
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                        {backups.map((b, bIdx) => (
-                          <div key={b.walletCard.user_card_id} className="backup-row">
-                            <div className="backup-rank">#{bIdx + 2}</div>
-                            <CardVisual
-                              cardCode={b.walletCard.card_code}
-                              cardName={b.walletCard.card_name}
-                              issuerBank={b.walletCard.issuer_bank}
-                              network={b.walletCard.network}
-                              imageUrl={b.walletCard.effective_image_url}
-                              useWebImages={useWebImages}
-                              size="sm"
-                              onClick={() => onZoomCard(b.walletCard)}
-                            />
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontWeight: 700, fontSize: 15 }}>
-                                {b.walletCard.display_card_label}
-                              </div>
-                              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
-                                <span
-                                  className={`benefit-badge ${
-                                    b.isExcluded ? "badge-warn" : "badge-info"
-                                  }`}
-                                  style={{ fontSize: 13 }}
-                                >
-                                  {b.benefitLabel}
-                                </span>
-                              </div>
-                              <div style={{ fontSize: 13.5, color: "var(--text-secondary)", marginTop: 4 }}>
-                                {b.shortCondition}
-                              </div>
-                              {b.warnings.length > 0 && (
-                                <div style={{ fontSize: 13, color: "var(--warn-text)", marginTop: 3 }}>
-                                  {b.warnings[0]}
+                        {backups.map((b, bIdx) => {
+                          const bCap =
+                            isLoungeMerchant &&
+                            b.primaryRule?.cap_group_id &&
+                            b.primaryRule.cap_basis === "USAGE_COUNT" &&
+                            b.primaryRule.cap_value !== null
+                              ? {
+                                  capGroupId: b.primaryRule.cap_group_id,
+                                  capValue: Number(b.primaryRule.cap_value),
+                                }
+                              : null;
+                          const bUsage = bCap
+                            ? getUsageState(
+                                b.walletCard.user_card_id,
+                                bCap.capGroupId,
+                                bCap.capValue
+                              )
+                            : null;
+                          const bSavingKey = bCap
+                            ? `${b.walletCard.user_card_id}:${bCap.capGroupId}`
+                            : "";
+                          const isZeroQuota =
+                            isLoungeMerchant && b.primaryRule === null;
+
+                          return (
+                            <div key={b.walletCard.user_card_id} className="backup-row">
+                              <div className="backup-rank">#{bIdx + 2}</div>
+                              <CardVisual
+                                cardCode={b.walletCard.card_code}
+                                cardName={b.walletCard.card_name}
+                                issuerBank={b.walletCard.issuer_bank}
+                                network={b.walletCard.network}
+                                imageUrl={b.walletCard.effective_image_url}
+                                useWebImages={useWebImages}
+                                size="sm"
+                                onClick={() => onZoomCard(b.walletCard)}
+                              />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontWeight: 700, fontSize: 15 }}>
+                                  {b.walletCard.display_card_label}
                                 </div>
-                              )}
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
+                                  <span
+                                    className={`benefit-badge ${
+                                      b.isExcluded
+                                        ? "badge-warn"
+                                        : isZeroQuota
+                                        ? "badge-neutral"
+                                        : isLoungeMerchant && bUsage?.isFull
+                                        ? "badge-warn"
+                                        : "badge-info"
+                                    }`}
+                                    style={{ fontSize: 13 }}
+                                  >
+                                    {b.benefitLabel}
+                                  </span>
+                                </div>
+                                <div style={{ fontSize: 13.5, color: "var(--text-secondary)", marginTop: 4 }}>
+                                  {b.shortCondition}
+                                </div>
+                                {isLoungeMerchant && b.notes.length > 0 && (
+                                  <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 3 }}>
+                                    {b.notes[0]}
+                                  </div>
+                                )}
+                                {bCap && bUsage && (
+                                  <div
+                                    className="counter-row"
+                                    style={{ marginTop: 6, gap: 6, flexWrap: "wrap" }}
+                                  >
+                                    <span
+                                      className={`benefit-badge ${
+                                        bUsage.isFull ? "badge-warn" : "badge-mint"
+                                      }`}
+                                      style={{ fontSize: 12 }}
+                                    >
+                                      ใช้ไป {bUsage.used}/{bCap.capValue} ครั้ง
+                                      {bUsage.isFull
+                                        ? " (ครบสิทธิ์)"
+                                        : ` · เหลือ ${bCap.capValue - bUsage.used}`}
+                                    </span>
+                                    <div style={{ display: "inline-flex", gap: 4 }}>
+                                      <button
+                                        type="button"
+                                        className="btn-soft btn-sm"
+                                        disabled={bUsage.used <= 0 || Boolean(savingUsageKeys[bSavingKey])}
+                                        aria-label={`ลดจำนวนครั้งที่ใช้ ${b.walletCard.display_card_label}`}
+                                        onClick={() =>
+                                          void saveUsageCount(
+                                            b.walletCard.user_card_id,
+                                            bCap.capGroupId,
+                                            bCap.capValue,
+                                            bUsage.used - 1
+                                          )
+                                        }
+                                      >
+                                        −
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn-primary-soft btn-sm"
+                                        disabled={bUsage.isFull || Boolean(savingUsageKeys[bSavingKey])}
+                                        onClick={() =>
+                                          void saveUsageCount(
+                                            b.walletCard.user_card_id,
+                                            bCap.capGroupId,
+                                            bCap.capValue,
+                                            bUsage.used + 1
+                                          )
+                                        }
+                                      >
+                                        + ใช้สิทธิ์
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                                {b.warnings.length > 0 && (
+                                  <div style={{ fontSize: 13, color: "var(--warn-text)", marginTop: 3 }}>
+                                    {b.warnings[0]}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}

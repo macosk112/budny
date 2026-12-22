@@ -135,6 +135,13 @@ function formatBenefitLabel(
     return `ผ่อน 0% ${rule.installment_months ?? 4} เดือน`;
   }
   if (rule.rule_type === "NON_SPEND_PERK") {
+    if (rule.cap_basis === "USAGE_COUNT" && rule.cap_value !== null) {
+      return `ฟรี ${Number(rule.cap_value)} ครั้ง/ปี`;
+    }
+    if (rule.title.includes("Airport Lounge")) {
+      const m = rule.title.match(/(\d+)\s*ครั้ง/);
+      return m ? `ฟรี ${m[1]} ครั้ง` : "สิทธิ์ Airport Lounge";
+    }
     return rule.title.includes("ตั๋วหนัง") ? "ตั๋วหนัง 1 ฟรี 1" : "สิทธิ์พิเศษติดบัตร";
   }
   if (rule.rule_type === "INSURANCE") {
@@ -162,6 +169,9 @@ export function findBetterUnregisteredPromo(
   const selectedChannel = payload.paymentChannels.find(
     (pc) => pc.code === condition.paymentChannelCode
   );
+  const isAirportLounge =
+    merchant.code === "AIRPORT_LOUNGE_ALL" ||
+    payload.categories.find((c) => c.id === merchant.category_id)?.code === "AIRPORT_LOUNGE";
 
   const eligibleWalletCards = payload.wallet.filter((wc) => {
     if (!wc.is_owned) return false;
@@ -260,6 +270,9 @@ export function findBetterUnregisteredPromo(
       // Scope check
       const scopes = scopeMap.get(r.rule_id) ?? [];
       const includes = scopes.filter((s) => s.scope_polarity === "INCLUDE");
+      if (isAirportLounge && includes.length === 0) {
+        continue;
+      }
       if (r.rule_type === "NON_SPEND_PERK" && includes.length === 0) {
         continue;
       }
@@ -355,6 +368,9 @@ export function scoreMerchantCards(
   const selectedChannel = payload.paymentChannels.find(
     (pc) => pc.code === condition.paymentChannelCode
   );
+  const isAirportLounge =
+    merchant.code === "AIRPORT_LOUNGE_ALL" ||
+    payload.categories.find((c) => c.id === merchant.category_id)?.code === "AIRPORT_LOUNGE";
 
   // Step 1: Filter owned (and carried if store-only toggle active)
   const eligibleWalletCards = payload.wallet.filter((wc) => {
@@ -388,22 +404,24 @@ export function scoreMerchantCards(
       return true;
     });
 
-    // Step 3: Check EXCLUSION rules first
-    for (const r of activeRules) {
-      if (r.rule_type !== "EXCLUSION") continue;
-      const scopes = scopeMap.get(r.rule_id) ?? [];
-      const matchesExclude = scopes.some(
-        (s) =>
-          s.scope_polarity === "EXCLUDE" &&
-          ((s.merchant_id !== null && s.merchant_id === merchant.id) ||
-            (s.category_id !== null && s.category_id === merchant.category_id) ||
-            (s.payment_channel_id !== null &&
-              selectedChannel &&
-              s.payment_channel_id === selectedChannel.id))
-      );
-      if (matchesExclude) {
-        isExcluded = true;
-        if (r.notes) warnings.push(r.notes);
+    // Step 3: Check EXCLUSION rules first (skip on Airport Lounge so 0-quota cards display cleanly)
+    if (!isAirportLounge) {
+      for (const r of activeRules) {
+        if (r.rule_type !== "EXCLUSION") continue;
+        const scopes = scopeMap.get(r.rule_id) ?? [];
+        const matchesExclude = scopes.some(
+          (s) =>
+            s.scope_polarity === "EXCLUDE" &&
+            ((s.merchant_id !== null && s.merchant_id === merchant.id) ||
+              (s.category_id !== null && s.category_id === merchant.category_id) ||
+              (s.payment_channel_id !== null &&
+                selectedChannel &&
+                s.payment_channel_id === selectedChannel.id))
+        );
+        if (matchesExclude) {
+          isExcluded = true;
+          if (r.notes) warnings.push(r.notes);
+        }
       }
     }
 
@@ -435,6 +453,7 @@ export function scoreMerchantCards(
 
     // Match candidate non-exclusion rules
     const matchingRules: ActiveCardRule[] = [];
+    let cappedLoungeRule: ActiveCardRule | null = null;
     let insuranceBonus = 0;
 
     for (const r of activeRules) {
@@ -474,6 +493,9 @@ export function scoreMerchantCards(
       // Scope check
       const scopes = scopeMap.get(r.rule_id) ?? [];
       const includes = scopes.filter((s) => s.scope_polarity === "INCLUDE");
+      if (isAirportLounge && includes.length === 0) {
+        continue;
+      }
       if (r.rule_type === "NON_SPEND_PERK" && includes.length === 0) {
         continue;
       }
@@ -507,6 +529,11 @@ export function scoreMerchantCards(
         if (capStatus && (capStatus.is_cap_full || capStatus.used_value >= capStatus.cap_value)) {
           hadCappedBonus = true;
           anyCardHadCapFull = true;
+          if (isAirportLounge && r.cap_basis === "USAGE_COUNT") {
+            if (!cappedLoungeRule || (r.priority_override || 0) > (cappedLoungeRule.priority_override || 0)) {
+              cappedLoungeRule = r;
+            }
+          }
           warnings.push(`เต็มเพดานแล้ว (${capStatus.cap_group_name})`);
           continue;
         }
@@ -530,6 +557,45 @@ export function scoreMerchantCards(
     }
 
     if (matchingRules.length === 0) {
+      if (isAirportLounge) {
+        if (cappedLoungeRule) {
+          rawResults.push({
+            walletCard: wc,
+            primaryRule: cappedLoungeRule,
+            effectiveReturnPct: 0,
+            weightedScore: 0,
+            benefitLabel: "ใช้สิทธิ์ครบแล้ว (0 ครั้งคงเหลือ)",
+            shortCondition: cappedLoungeRule.title,
+            warnings,
+            isExcluded: false,
+            isPromotedDueToCap: false,
+            registrationRequired: cappedLoungeRule.requires_registration,
+            isRegistered: false,
+            registrationCode: cappedLoungeRule.registration_code,
+            registrationChannel: cappedLoungeRule.registration_channel,
+            notes: cappedLoungeRule.notes ? [cappedLoungeRule.notes] : [],
+            _hadCappedBonus: true,
+          });
+        } else {
+          rawResults.push({
+            walletCard: wc,
+            primaryRule: null,
+            effectiveReturnPct: 0,
+            weightedScore: -0.5,
+            benefitLabel: "ไม่มีสิทธิ์ฟรี (0 ครั้ง/ปี)",
+            shortCondition: "ไม่มีสิทธิ์ห้องรับรองสนามบินฟรีติดบัตร",
+            warnings: [],
+            isExcluded: false,
+            isPromotedDueToCap: false,
+            registrationRequired: false,
+            isRegistered: false,
+            registrationCode: null,
+            registrationChannel: null,
+            notes: [],
+            _hadCappedBonus: false,
+          });
+        }
+      }
       continue;
     }
 
@@ -540,11 +606,19 @@ export function scoreMerchantCards(
 
     for (const r of matchingRules) {
       const eff = getEffectiveReturnPct(r, payload, condition.sampleSpendThb);
-      const mult = getStrategyMultiplier(r, strategy);
-      let weighted = eff * mult + (r.priority_override || 0) * 0.01;
-
-      if (strategy.strategy_mode === "INSURANCE_SAFETY_FIRST") {
-        weighted += insuranceBonus;
+      let weighted: number;
+      if (isAirportLounge) {
+        const quota = Number(
+          r.cap_value ?? (r.title.match(/(\d+)\s*ครั้ง/)?.[1] ?? 0)
+        );
+        // Deterministic ordering by annual quota & priority_override regardless of Strategy Mode
+        weighted = quota * 1000 + (r.priority_override || 0);
+      } else {
+        const mult = getStrategyMultiplier(r, strategy);
+        weighted = eff * mult + (r.priority_override || 0) * 0.01;
+        if (strategy.strategy_mode === "INSURANCE_SAFETY_FIRST") {
+          weighted += insuranceBonus;
+        }
       }
 
       if (weighted > bestWeighted) {
@@ -557,14 +631,16 @@ export function scoreMerchantCards(
 
     if (!bestRule) continue;
 
-    // Fee waiver boost
-    const needsWaiver =
-      wc.prioritize_for_waiver ||
-      (wc.remaining_waiver_spend_thb !== null && wc.remaining_waiver_spend_thb > 0) ||
-      (wc.remaining_waiver_tx_count !== null && wc.remaining_waiver_tx_count > 0);
-    if (needsWaiver) {
-      const waiverMult = strategy.strategy_mode === "FEE_WAIVER_PUSH" ? 3.0 : 1.0;
-      bestWeighted += strategy.waiver_boost_pct * waiverMult;
+    // Fee waiver boost (skip on Airport Lounge so entitlement quota ordering stays exact)
+    if (!isAirportLounge) {
+      const needsWaiver =
+        wc.prioritize_for_waiver ||
+        (wc.remaining_waiver_spend_thb !== null && wc.remaining_waiver_spend_thb > 0) ||
+        (wc.remaining_waiver_tx_count !== null && wc.remaining_waiver_tx_count > 0);
+      if (needsWaiver) {
+        const waiverMult = strategy.strategy_mode === "FEE_WAIVER_PUSH" ? 3.0 : 1.0;
+        bestWeighted += strategy.waiver_boost_pct * waiverMult;
+      }
     }
 
     const regRow = payload.registrations.find(

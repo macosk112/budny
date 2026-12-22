@@ -59,12 +59,40 @@ const CARD_PALETTES: Record<
     text: "#75370D",
     tag: "HOMEPRO",
   },
-  KTC_CREDIT: {
-    bg1: "#E6ECEA",
-    bg2: "#D5E0DC",
-    accent: "#2E3A46",
-    text: "#2E3A46",
-    tag: "KTC",
+  KTC_JCB_ULTIMATE: {
+    bg1: "#ECEFF6",
+    bg2: "#D8DFEE",
+    accent: "#2C3E6B",
+    text: "#1F2D4F",
+    tag: "JCB ULTIMATE",
+  },
+  KTC_UNIONPAY_DIAMOND: {
+    bg1: "#F4EEF2",
+    bg2: "#E6DCE3",
+    accent: "#6B3A57",
+    text: "#49243A",
+    tag: "UP DIAMOND",
+  },
+  CARDX_JCB_PLATINUM: {
+    bg1: "#EEF0FA",
+    bg2: "#DCE1F4",
+    accent: "#465196",
+    text: "#2D356B",
+    tag: "JCB PLATINUM",
+  },
+  KTC_DIGITAL_WORLD_MC: {
+    bg1: "#EAF3F5",
+    bg2: "#D4E6EB",
+    accent: "#1E5B6B",
+    text: "#133F4A",
+    tag: "DIGITAL WORLD",
+  },
+  KTC_VISA_SIGNATURE: {
+    bg1: "#F5F2EA",
+    bg2: "#E8E2D2",
+    accent: "#5D5236",
+    text: "#3E3622",
+    tag: "VISA SIGNATURE",
   },
 };
 
