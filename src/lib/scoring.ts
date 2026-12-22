@@ -136,7 +136,11 @@ function formatBenefitLabel(
   }
   if (rule.rule_type === "NON_SPEND_PERK") {
     if (rule.cap_basis === "USAGE_COUNT" && rule.cap_value !== null) {
-      return `ฟรี ${Number(rule.cap_value)} ครั้ง/ปี`;
+      const unit = rule.reset_period === "CAMPAIGN" ? "แคมเปญ" : "ปี";
+      return `ฟรี ${Number(rule.cap_value)} ครั้ง/${unit}`;
+    }
+    if (rule.title.includes("ราคาพิเศษ")) {
+      return "ราคาพิเศษ / แลกพอยท์";
     }
     if (rule.title.includes("Airport Lounge")) {
       const m = rule.title.match(/(\d+)\s*ครั้ง/);
@@ -608,11 +612,13 @@ export function scoreMerchantCards(
       const eff = getEffectiveReturnPct(r, payload, condition.sampleSpendThb);
       let weighted: number;
       if (isAirportLounge) {
-        const quota = Number(
-          r.cap_value ?? (r.title.match(/(\d+)\s*ครั้ง/)?.[1] ?? 0)
-        );
-        // Deterministic ordering by annual quota & priority_override regardless of Strategy Mode
-        weighted = quota * 1000 + (r.priority_override || 0);
+        if (r.cap_basis === "USAGE_COUNT" && r.cap_value !== null) {
+          // Free visits ranked deterministically by quota & priority_override regardless of Strategy Mode
+          weighted = Number(r.cap_value) * 1000 + (r.priority_override || 0);
+        } else {
+          // Non-free discount / points-redemption deal (e.g. Coral Lounge): above 0-quota (-0.5), below any free visit (>= 1000)
+          weighted = 50 + (r.priority_override || 0);
+        }
       } else {
         const mult = getStrategyMultiplier(r, strategy);
         weighted = eff * mult + (r.priority_override || 0) * 0.01;

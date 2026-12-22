@@ -595,9 +595,7 @@ export function TabPickCard({
             merchant.code === "AIRPORT_LOUNGE_ALL" ||
             payload.categories.find((c) => c.id === merchant.category_id)?.code ===
               "AIRPORT_LOUNGE";
-          const isExpanded = isLoungeMerchant
-            ? expandedIds[merchant.id] !== false
-            : Boolean(expandedIds[merchant.id]);
+          const isExpanded = Boolean(expandedIds[merchant.id]);
           const winnerUsageCap =
             isLoungeMerchant &&
             winner.primaryRule?.cap_group_id &&
@@ -916,6 +914,12 @@ export function TabPickCard({
                       className={`benefit-badge ${
                         winner.isExcluded
                           ? "badge-warn"
+                          : isLoungeMerchant && winner.primaryRule === null
+                          ? "badge-neutral"
+                          : isLoungeMerchant && winner.primaryRule?.cap_basis === "USAGE_COUNT"
+                          ? "badge-green"
+                          : isLoungeMerchant && winner.primaryRule?.cap_basis !== "USAGE_COUNT"
+                          ? "badge-promo"
                           : winner.primaryRule?.rule_type === "POINTS"
                           ? "badge-purple"
                           : winner.primaryRule?.rule_type === "INSTANT_DISCOUNT"
