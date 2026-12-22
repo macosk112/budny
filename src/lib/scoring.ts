@@ -264,10 +264,13 @@ export function findBetterUnregisteredPromo(
         continue;
       }
       if (includes.length > 0) {
+        const hasExplicitMerchant = includes.some((s) => s.merchant_id !== null);
         const matched = includes.some(
           (s) =>
             (s.merchant_id !== null && s.merchant_id === merchant.id) ||
-            (s.category_id !== null && s.category_id === merchant.category_id) ||
+            (!hasExplicitMerchant &&
+              s.category_id !== null &&
+              s.category_id === merchant.category_id) ||
             (s.payment_channel_id !== null &&
               selectedChannel &&
               s.payment_channel_id === selectedChannel.id)
@@ -475,10 +478,13 @@ export function scoreMerchantCards(
         continue;
       }
       if (includes.length > 0) {
+        const hasExplicitMerchant = includes.some((s) => s.merchant_id !== null);
         const matched = includes.some(
           (s) =>
             (s.merchant_id !== null && s.merchant_id === merchant.id) ||
-            (s.category_id !== null && s.category_id === merchant.category_id) ||
+            (!hasExplicitMerchant &&
+              s.category_id !== null &&
+              s.category_id === merchant.category_id) ||
             (s.payment_channel_id !== null &&
               selectedChannel &&
               s.payment_channel_id === selectedChannel.id)
