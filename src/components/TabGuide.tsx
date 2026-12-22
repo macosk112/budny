@@ -32,7 +32,7 @@ export function TabGuide({ payload }: TabGuideProps) {
         </div>
       </header>
 
-      <main className="feed-container">
+      <main className="feed-container feed-grid-2col">
         {/* 1. Strategy Ranking Summary (Open by default) */}
         <section className="accordion-card">
           <button

@@ -1,7 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { isBirthdayMonthActive, scoreMerchantCards } from "@/lib/scoring";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  findBetterUnregisteredPromo,
+  isBirthdayMonthActive,
+  scoreMerchantCards,
+} from "@/lib/scoring";
 import type {
   BootstrapPayload,
   Merchant,
@@ -59,10 +63,21 @@ export function TabPickCard({
   const [searchQuery, setSearchQuery] = useState("");
   const [isReordering, setIsReordering] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
+  const [regHintOpenIds, setRegHintOpenIds] = useState<Record<number, boolean>>({});
   const [conditionsByMerchant, setConditionsByMerchant] = useState<
     Record<string, ScenarioCondition>
   >({});
   const [dragMerchantCode, setDragMerchantCode] = useState<string | null>(null);
+  const catBarRef = useRef<HTMLElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateCatScrollState = useCallback(() => {
+    const el = catBarRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
 
   const mainCategories = useMemo(() => {
     const base = payload.categories.filter((c) => !UP2ME_CATEGORY_CODES.has(c.code));
@@ -120,6 +135,43 @@ export function TabPickCard({
     STRATEGY_CHIP_LABELS[payload.strategy.strategy_mode] ??
     STRATEGY_CHIP_LABELS.BALANCED_EFFECTIVE_VALUE;
   const useWebImages = payload.user.ui_preferences.use_web_images;
+
+  useEffect(() => {
+    const el = catBarRef.current;
+    if (!el) return;
+    updateCatScrollState();
+
+    const onScroll = () => updateCatScrollState();
+    const onResize = () => updateCatScrollState();
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    };
+
+    el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("resize", onResize);
+
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => updateCatScrollState())
+        : null;
+    ro?.observe(el);
+
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("wheel", onWheel);
+      window.removeEventListener("resize", onResize);
+      ro?.disconnect();
+    };
+  }, [mainCategories.length, isReordering, updateCatScrollState]);
+
+  function scrollCategories(delta: number) {
+    catBarRef.current?.scrollBy({ left: delta, behavior: "smooth" });
+  }
 
   function getCondition(m: Merchant): ScenarioCondition {
     return conditionsByMerchant[m.code] ?? getInitialCondition(m);
@@ -207,28 +259,6 @@ export function TabPickCard({
 
           <div className="header-right-col">
             <div className="header-top-row">
-              <div className="brand-row">
-                <button
-                  type="button"
-                  className={`chip-btn header-strategy-chip ${stratChip.badgeClass}`}
-                  data-action="jump-strategy"
-                  onClick={() => onJumpTab("strategy")}
-                >
-                  {stratChip.label}
-                </button>
-              </div>
-
-              <button
-                type="button"
-                className="chip-btn badge-neutral header-user-chip"
-                onClick={() => onJumpTab("cards")}
-              >
-                👤 {payload.user.username}
-              </button>
-            </div>
-
-            {/* Sub Row: Status Chips (left) & Reorder Button under Username (right) */}
-            <div className="header-sub-row">
               <div className="header-status-left">
                 {birthdayActive && (
                   <button
@@ -248,6 +278,28 @@ export function TabPickCard({
                     ⚠️ มีบัตรเพดานเต็ม
                   </button>
                 )}
+              </div>
+
+              <button
+                type="button"
+                className="chip-btn badge-neutral header-user-chip"
+                onClick={() => onJumpTab("cards")}
+              >
+                👤 {payload.user.username}
+              </button>
+            </div>
+
+            {/* Bottom Row (aligned to bottom beside logo): Strategy (left) & Reorder under Username (right) */}
+            <div className="header-sub-row">
+              <div className="brand-row">
+                <button
+                  type="button"
+                  className={`chip-btn header-strategy-chip ${stratChip.badgeClass}`}
+                  data-action="jump-strategy"
+                  onClick={() => onJumpTab("strategy")}
+                >
+                  {stratChip.label}
+                </button>
               </div>
 
               <div className="header-actions">
@@ -287,8 +339,23 @@ export function TabPickCard({
         </div>
       </header>
 
-      {/* Horizontal Category Pill Bar */}
-      <nav className="category-bar" aria-label="หมวดหมู่ร้านค้า">
+      {/* Horizontal Category Pill Bar with Desktop Scroll Controls */}
+      <div className="category-bar-wrap">
+        {canScrollLeft && (
+          <button
+            type="button"
+            className="cat-scroll-btn is-left"
+            aria-label="เลื่อนหมวดหมู่ไปทางซ้าย"
+            onClick={() => scrollCategories(-260)}
+          >
+            ‹
+          </button>
+        )}
+        <nav
+          ref={catBarRef}
+          className="category-bar"
+          aria-label="หมวดหมู่ร้านค้า"
+        >
         <button
           type="button"
           className={`cat-pill ${selectedCategoryCode === "ALL" ? "is-active" : ""}`}
@@ -332,7 +399,18 @@ export function TabPickCard({
             )}
           </div>
         ))}
-      </nav>
+        </nav>
+        {canScrollRight && (
+          <button
+            type="button"
+            className="cat-scroll-btn is-right"
+            aria-label="เลื่อนหมวดหมู่ไปทางขวา"
+            onClick={() => scrollCategories(260)}
+          >
+            ›
+          </button>
+        )}
+      </div>
 
       {/* Compact Merchant Search Bar */}
       <div className="merchant-search-wrap">
@@ -375,9 +453,9 @@ export function TabPickCard({
       </div>
 
       {/* Main Feed */}
-      <main className="feed-container">
+      <main className="feed-container feed-grid-merchants">
         {visibleMerchants.length === 0 ? (
-          <div className="budny-card" style={{ textAlign: "center", padding: "18px 14px" }}>
+          <div className="budny-card grid-span-full" style={{ textAlign: "center", padding: "18px 14px" }}>
             <div style={{ fontWeight: 700, fontSize: 15, color: "var(--text-primary)" }}>
               ไม่พบร้านค้าที่ตรงกับคำค้นหา
             </div>
@@ -418,6 +496,13 @@ export function TabPickCard({
           const winner = scored[0];
           const backups = scored.slice(1);
           const isExpanded = Boolean(expandedIds[merchant.id]);
+          const regPromoHint = findBetterUnregisteredPromo(
+            merchant,
+            payload,
+            cond,
+            winner
+          );
+          const isRegHintOpen = Boolean(regHintOpenIds[merchant.id]);
 
           const show2027Toggle = ["MRT_EMV", "BTS", "CAFE_AMAZON", "SEVEN_ELEVEN", "GRAB", "GRABFOOD", "WATSONS", "TRUE_TELECOM"].includes(merchant.code);
           const showRegularPriceToggle = ["THE_MALL_DEPT", "GOURMET_MARKET", "POWER_MALL", "HOMEPRO"].includes(merchant.code);
@@ -442,8 +527,40 @@ export function TabPickCard({
               onDragEnd={() => setDragMerchantCode(null)}
             >
               <div className="card-header-row">
-                <div>
-                  <h2 className="card-title">{merchant.name}</h2>
+                <div style={{ minWidth: 0 }}>
+                  <div className="card-title-row">
+                    <h2 className="card-title">{merchant.name}</h2>
+                    {regPromoHint && (
+                      <button
+                        type="button"
+                        className={`reg-promo-icon-btn ${isRegHintOpen ? "is-open" : ""}`}
+                        aria-label={`มีโปรต้องลงทะเบียนที่คุ้มกว่า: ${regPromoHint.cardName}`}
+                        title={`มีโปรฯ ต้องลงทะเบียน: ${regPromoHint.cardName} (${regPromoHint.benefitLabel})`}
+                        data-action="toggle-reg-promo-hint"
+                        onClick={() =>
+                          setRegHintOpenIds((prev) => ({
+                            ...prev,
+                            [merchant.id]: !isRegHintOpen,
+                          }))
+                        }
+                      >
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
                   {merchant.subtitle && (
                     <div className="card-subtitle">{merchant.subtitle}</div>
                   )}
@@ -489,6 +606,40 @@ export function TabPickCard({
                   )}
                 </div>
               </div>
+
+              {regPromoHint && isRegHintOpen && (
+                <div className="reg-promo-callout" role="note">
+                  <div className="reg-promo-callout-body">
+                    <div className="reg-promo-callout-title">
+                      โปรฯ ต้องลงทะเบียน: <strong>{regPromoHint.cardName}</strong> ·{" "}
+                      <span>{regPromoHint.benefitLabel}</span>
+                    </div>
+                    <div className="reg-promo-callout-desc">
+                      {regPromoHint.ruleTitle}
+                      {(regPromoHint.registrationCode || regPromoHint.registrationChannel) && (
+                        <>
+                          {" "}
+                          (
+                          {regPromoHint.registrationCode
+                            ? `โค้ด ${regPromoHint.registrationCode}`
+                            : "ต้องลงทะเบียน"}
+                          {regPromoHint.registrationChannel
+                            ? ` · ${regPromoHint.registrationChannel}`
+                            : ""}
+                          )
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-soft btn-sm reg-promo-jump-btn"
+                    onClick={() => onJumpTab("cards")}
+                  >
+                    ไปลงทะเบียน
+                  </button>
+                </div>
+              )}
 
               {/* Condition Pills */}
               {(show2027Toggle || showRegularPriceToggle || showInstallmentToggle || showSpendPills || showTrueMoneyToggle) && (

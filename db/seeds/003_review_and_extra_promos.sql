@@ -70,12 +70,6 @@ SET title = 'CardX ULTRA ส่วนลดห้องอาหาร Holiday I
 WHERE rule_code = 'CARDX_ULTRA_HOLIDAY_INN';
 
 UPDATE budny.card_rules
-SET expiry_date = '2027-02-28',
-    notes = 'เติมน้ำมัน PTT >= 1,000 บ./สลิป คืน 30 บ. (3%) สูงสุด 2,000 บ./เดือน สำหรับบัตร KTC Visa/Mastercard/UnionPay ถึง 28 ก.พ. 2027',
-    updated_at = NOW()
-WHERE rule_code = 'KTC_PTT_3PCT';
-
-UPDATE budny.card_rules
 SET notes = 'จอดรถพิเศษ (i-Reserved), จอดฟรีรวม 6 ชม. (ยกเว้นพารากอน), Platinum M Club Lounge, Miracle Lounge 2 ครั้ง/ปี, Limousine 2 เที่ยว/ปี, คูปอง Birthday Month Privilege และแผนพิทักษ์สินค้า 90 วัน (สูงสุด 100,000 บ./ชิ้น, 400,000 บ./ปี)',
     updated_at = NOW()
 WHERE rule_code = 'BBL_M_LUXE_PERKS';
@@ -246,34 +240,6 @@ VALUES
      FALSE, FALSE, NULL, FALSE, TRUE, 'SMS 4545777', 'AUS4', 16,
      'ลงทะเบียน AUS4 ส่ง 4545777: ยอด 400k+ คืน 3,000 บ. + POINTX หรือผ่อนเบี้ยปีแรก 0% 6 ด.', '{}'::jsonb),
 
-    -- #11 KTC IKEA FTR / FTF & FWD
-    ('KTC_IKEA_FTR', (SELECT id FROM budny.credit_cards WHERE code = 'KTC_CREDIT'), NULL,
-     'KTC IKEA จ่ายเต็ม >= 13,000 บ. คืนสูงสุด 4,000 บ./สลิป (โค้ด FTR)',
-     'CASHBACK', 'CAMPAIGN_PROMO', '2026-01-01', '2027-05-31',
-     (SELECT id FROM budny.reward_currencies WHERE code = 'THB_CASHBACK'),
-     2.000, NULL, NULL, NULL, NULL,
-     13000, 'FULL_ONLY', 'THB_DOMESTIC',
-     FALSE, FALSE, NULL, FALSE, TRUE, 'SMS 061-384-5000', 'FTR', 22,
-     'ลงทะเบียน FTR ภายในวันที่ซื้อ รับเงินคืนสูงสุด 4,000 บ./สลิป + KTC FOREVER ~0.4% ถึง 31 พ.ค. 2027', '{}'::jsonb),
-
-    ('KTC_IKEA_FTF', (SELECT id FROM budny.credit_cards WHERE code = 'KTC_CREDIT'), NULL,
-     'KTC IKEA ผ่อน 0% 6 ด. >= 5,000 บ. + คืนสูงสุด 6,000 บ. (โค้ด FTF)',
-     'INSTALLMENT_0_PCT', 'CAMPAIGN_PROMO', '2026-01-01', '2027-05-31',
-     (SELECT id FROM budny.reward_currencies WHERE code = 'THB_CASHBACK'),
-     2.000, NULL, NULL, NULL, 6,
-     5000, 'INSTALLMENT_ONLY', 'THB_DOMESTIC',
-     FALSE, FALSE, NULL, FALSE, TRUE, 'SMS KTC', 'FTF', 24,
-     'ผ่อน 0% 6 ด. (>= 5,000 บ.) + เงินคืนตั้งแต่ยอด 13,000 บ. สูงสุด 6,000 บ./สลิป ลงทะเบียน FTF ภายในวันที่ซื้อ ถึง 31 พ.ค. 2027', '{}'::jsonb),
-
-    ('KTC_INS_FWD', (SELECT id FROM budny.credit_cards WHERE code = 'KTC_CREDIT'), NULL,
-     'KTC โปรเบี้ยประกันที่ร่วมรายการ (เช่น FWD) คืนสูงสุด 1% + KTC FOREVER',
-     'CASHBACK', 'CAMPAIGN_PROMO', '2026-01-01', '2026-12-31',
-     (SELECT id FROM budny.reward_currencies WHERE code = 'THB_CASHBACK'),
-     1.000, NULL, NULL, NULL, NULL,
-     0, 'FULL_ONLY', 'THB_DOMESTIC',
-     FALSE, FALSE, NULL, FALSE, TRUE, 'KTC Web / Mobile', NULL, 22,
-     'รับ KTC FOREVER ปกติ (~0.4%) + คืนเงินสูงสุด 1% (รวม ~1.4% แซง UOB One ในบริษัทที่ร่วมเช่น FWD) ถึง 31 ธ.ค. 2026', '{}'::jsonb),
-
     -- #12 BBL M Luxe Magical Friday, Save & Safe, Travel Medical/Accident
     ('BBL_M_LUXE_MAGICAL_FRI', (SELECT id FROM budny.credit_cards WHERE code = 'BBL_M_LUXE'), NULL,
      'M Luxe Magical Friday (ทุกวันศุกร์ ครบ 5,000 บ. รับ M Cash Coupon 1,500 บ.)',
@@ -407,27 +373,7 @@ VALUES
      1.500, NULL, NULL, NULL, 6,
      5000, 'INSTALLMENT_ONLY', 'THB_DOMESTIC',
      FALSE, FALSE, NULL, FALSE, TRUE, 'UCHOOSE', 'EIL', 18,
-     'แบ่งจ่าย 0% สูงสุด 6 เดือนที่ Index Living Mall พร้อมรับเครดิตเงินคืนตามตารางเมื่อลงทะเบียน EIL ใน UCHOOSE', '{}'::jsonb),
-
-    -- [P13] KTC FOREVER FIRE
-    ('KTC_FOREVER_FIRE', (SELECT id FROM budny.credit_cards WHERE code = 'KTC_CREDIT'), NULL,
-     'KTC FOREVER FIRE: แลกคะแนนอัตราพิเศษ 300+ แบรนด์ (Everyday / Friday Fire)',
-     'NON_SPEND_PERK', 'CAMPAIGN_PROMO', '2026-01-01', NULL,
-     (SELECT id FROM budny.reward_currencies WHERE code = 'KTC_FOREVER'),
-     NULL, NULL, NULL, NULL, NULL,
-     0, 'FULL_ONLY', 'THB_DOMESTIC',
-     FALSE, FALSE, NULL, FALSE, FALSE, 'KTC Mobile', NULL, 8,
-     'แลกคะแนน KTC FOREVER อัตราพิเศษ (เช่น 1 คะแนน = 1 บาท หรือแลกรับส่วนลด/เงินคืน) กับพาร์ทเนอร์กว่า 300 แบรนด์ 10,000 สาขา', '{}'::jsonb),
-
-    -- [P14] KTC Travel & Delivery Deals
-    ('KTC_TRAVEL_DELIVERY_DEALS', (SELECT id FROM budny.credit_cards WHERE code = 'KTC_CREDIT'), NULL,
-     'KTC ดีลท่องเที่ยว & เดลิเวอรี (Agoda / Trip.com / Traveloka / การบินไทย / LINE MAN)',
-     'INSTANT_DISCOUNT', 'CAMPAIGN_PROMO', '2026-01-01', NULL,
-     (SELECT id FROM budny.reward_currencies WHERE code = 'THB_CASHBACK'),
-     5.000, NULL, NULL, NULL, NULL,
-     0, 'FULL_ONLY', 'ANY',
-     FALSE, FALSE, NULL, FALSE, FALSE, 'KTC Web / Mobile', NULL, 15,
-     'โค้ดส่วนลดและสิทธิพิเศษร่วมกับแพลตฟอร์มท่องเที่ยว สายการบิน และเดลิเวอรีตลอดปี', '{}'::jsonb)
+     'แบ่งจ่าย 0% สูงสุด 6 เดือนที่ Index Living Mall พร้อมรับเครดิตเงินคืนตามตารางเมื่อลงทะเบียน EIL ใน UCHOOSE', '{}'::jsonb)
 ON CONFLICT (rule_code) DO UPDATE SET
     title = EXCLUDED.title,
     rule_type = EXCLUDED.rule_type,
@@ -460,13 +406,12 @@ WHERE rule_id IN (
     'KRUNGSRI_HDN_DINING', 'KRUNGSRI_MED1_HOSPITAL', 'KRUNGSRI_HHQ4_HOME', 'KRUNGSRI_INDEX_ONLINE_8PCT',
     'KRUNGSRI_HOME_IKEA_2026', 'KRUNGSRI_HOME_IKEA_2027', 'KRUNGSRI_INC2_INSURANCE', 'KRUNGSRI_HP_ONLINE_3PCT',
     'UOB_ONE_AIA_INSA', 'CARDX_ULTRA_HOME_FULL', 'CARDX_UP2ME_HOME_FULL', 'CARDX_ULTRA_HOME_INST',
-    'CARDX_UP2ME_HOME_INST', 'CARDX_ULTRA_AUS4_INS', 'CARDX_UP2ME_AUS4_INS', 'KTC_IKEA_FTR',
-    'KTC_IKEA_FTF', 'KTC_INS_FWD', 'BBL_M_LUXE_MAGICAL_FRI', 'BBL_M_LUXE_SAVE_SAFE',
+    'CARDX_UP2ME_HOME_INST', 'CARDX_ULTRA_AUS4_INS', 'CARDX_UP2ME_AUS4_INS',
+    'BBL_M_LUXE_MAGICAL_FRI', 'BBL_M_LUXE_SAVE_SAFE',
     'BBL_M_LUXE_TRAVEL_INS', 'UOB_ONE_HAPPY_PAYDAY_DINING', 'UOB_ONE_AIRLINE_DEALS',
     'CARDX_UP2ME_OTA_DEALS', 'KBANK_TI_MOREMENT_PARTNERS', 'BBL_M_LUXE_FX_PROMO_80K',
     'BBL_M_LUXE_THE_MALL_4X', 'BBL_M_LUXE_MPOINT_REDEEM', 'KRUNGSRI_PAYSAVE_BONUS_2000',
-    'KRUNGSRI_PAYSAVE_DINING_DN', 'KRUNGSRI_HP_HOME_SERVICE', 'KRUNGSRI_INDEX_EIL_0PCT_6M',
-    'KTC_FOREVER_FIRE', 'KTC_TRAVEL_DELIVERY_DEALS'
+    'KRUNGSRI_PAYSAVE_DINING_DN', 'KRUNGSRI_HP_HOME_SERVICE', 'KRUNGSRI_INDEX_EIL_0PCT_6M'
   )
 );
 
@@ -478,8 +423,8 @@ WHERE (r.rule_code IN ('KRUNGSRI_HDN_DINING', 'UOB_ONE_HAPPY_PAYDAY_DINING', 'KB
    OR (r.rule_code = 'KRUNGSRI_MED1_HOSPITAL' AND m.code = 'HOSPITAL_CLINIC')
    OR (r.rule_code IN ('KRUNGSRI_HHQ4_HOME', 'CARDX_ULTRA_HOME_FULL', 'CARDX_UP2ME_HOME_FULL', 'CARDX_ULTRA_HOME_INST', 'CARDX_UP2ME_HOME_INST') AND m.code IN ('IKEA', 'INDEX_LIVING_MALL'))
    OR (r.rule_code IN ('KRUNGSRI_INDEX_ONLINE_8PCT', 'KRUNGSRI_INDEX_EIL_0PCT_6M') AND m.code = 'INDEX_LIVING_MALL')
-   OR (r.rule_code IN ('KRUNGSRI_HOME_IKEA_2026', 'KRUNGSRI_HOME_IKEA_2027', 'KTC_IKEA_FTR', 'KTC_IKEA_FTF') AND m.code = 'IKEA')
-   OR (r.rule_code IN ('KRUNGSRI_INC2_INSURANCE', 'UOB_ONE_AIA_INSA', 'CARDX_ULTRA_AUS4_INS', 'CARDX_UP2ME_AUS4_INS', 'KTC_INS_FWD', 'BBL_M_LUXE_SAVE_SAFE') AND m.code = 'GENERAL_INSURANCE')
+   OR (r.rule_code IN ('KRUNGSRI_HOME_IKEA_2026', 'KRUNGSRI_HOME_IKEA_2027') AND m.code = 'IKEA')
+   OR (r.rule_code IN ('KRUNGSRI_INC2_INSURANCE', 'UOB_ONE_AIA_INSA', 'CARDX_ULTRA_AUS4_INS', 'CARDX_UP2ME_AUS4_INS', 'BBL_M_LUXE_SAVE_SAFE') AND m.code = 'GENERAL_INSURANCE')
    OR (r.rule_code IN ('KRUNGSRI_HP_ONLINE_3PCT', 'KRUNGSRI_HP_HOME_SERVICE') AND m.code = 'HOMEPRO')
    OR (r.rule_code = 'BBL_M_LUXE_MAGICAL_FRI' AND m.code = 'THE_MALL_DEPT')
    OR (r.rule_code = 'BBL_M_LUXE_TRAVEL_INS' AND m.code IN ('AIRLINES_PAYSAVE', 'AIRLINES_GENERAL'))
@@ -487,6 +432,4 @@ WHERE (r.rule_code IN ('KRUNGSRI_HDN_DINING', 'UOB_ONE_HAPPY_PAYDAY_DINING', 'KB
    OR (r.rule_code = 'CARDX_UP2ME_OTA_DEALS' AND m.code = 'TRAVEL_OTA_THB')
    OR (r.rule_code = 'BBL_M_LUXE_FX_PROMO_80K' AND m.code = 'FOREIGN_NON_THB')
    OR (r.rule_code IN ('BBL_M_LUXE_THE_MALL_4X', 'BBL_M_LUXE_MPOINT_REDEEM') AND m.code IN ('THE_MALL_DEPT', 'GOURMET_MARKET', 'POWER_MALL'))
-   OR (r.rule_code = 'KRUNGSRI_PAYSAVE_BONUS_2000' AND m.code IN ('GENERAL_RESTAURANT', 'PTT', 'TRAVEL_OTA_THB'))
-   OR (r.rule_code = 'KTC_FOREVER_FIRE' AND m.code = 'GENERAL_DOMESTIC')
-   OR (r.rule_code = 'KTC_TRAVEL_DELIVERY_DEALS' AND m.code IN ('TRAVEL_OTA_THB', 'AIRLINES_GENERAL', 'GRABFOOD'));
+   OR (r.rule_code = 'KRUNGSRI_PAYSAVE_BONUS_2000' AND m.code IN ('GENERAL_RESTAURANT', 'PTT', 'TRAVEL_OTA_THB'));

@@ -35,7 +35,7 @@ const STRATEGY_MODES: Array<{
     mode: "POINTS_FIRST",
     emoji: "✨",
     title: "เน้นเก็บพ้อยท์",
-    desc: "ดันบัตรที่ได้คะแนนสะสมสูง (POINTX, M Point, KTC FOREVER) ขึ้นก่อน",
+    desc: "ดันบัตรที่ได้คะแนนสะสมสูง (POINTX, M Point, กรุงศรี พอยต์) ขึ้นก่อน",
   },
   {
     mode: "FEE_WAIVER_PUSH",
@@ -82,7 +82,7 @@ export function TabStrategy({ payload, onUpdateStrategy }: TabStrategyProps) {
         </div>
       </header>
 
-      <main className="feed-container">
+      <main className="feed-container feed-grid-2col">
         {/* 1. Strategy Mode */}
         <section className="budny-card">
           <h2 className="card-title" style={{ marginBottom: 10 }}>

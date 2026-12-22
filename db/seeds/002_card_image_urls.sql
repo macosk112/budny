@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 002_card_image_urls.sql
--- Populates verified real card-face image URLs for all 7 credit cards.
+-- Populates verified real card-face image URLs for all 6 credit cards.
 -- ============================================================================
 
 SET search_path TO budny, public;
@@ -11,4 +11,3 @@ UPDATE budny.credit_cards SET image_url = 'https://www.checkraka.com/uploaded/lo
 UPDATE budny.credit_cards SET image_url = 'https://www.checkraka.com/uploaded/logo/25/25dec72c172e1ec5c3edb861a172eb28.webp' WHERE code = 'KBANK_TITANIUM';
 UPDATE budny.credit_cards SET image_url = 'https://www.checkraka.com/uploaded/logo/a3/a336aca9fd7961384ec2722b054f8672.webp' WHERE code = 'BBL_M_LUXE';
 UPDATE budny.credit_cards SET image_url = 'https://www.krungsricard.com/getattachment/08a2deb5-1ea1-4b92-90bb-fc363f11af29/Homepro-Visa-Platinum-(2).png?lang=th-TH&ext=.png' WHERE code = 'KRUNGSRI_HOMEPRO';
-UPDATE budny.credit_cards SET image_url = 'https://www.ktc.co.th/upload/pub/media/sites/creditcard/img/new-cards/KTC-VISA-PLATINUM-newdesign.webp' WHERE code = 'KTC_CREDIT';

@@ -82,7 +82,7 @@ export function TabMyCards({
         </div>
       </header>
 
-      <main className="feed-container">
+      <main className="feed-container feed-grid-2col">
         {payload.wallet.map((card) => {
           const cardCapGroups = payload.capGroups.filter(
             (cg) => cg.card_id === card.card_id
@@ -473,7 +473,7 @@ export function TabMyCards({
         })}
 
         {/* Lower Settings Section (Always placed at bottom of My Cards tab) */}
-        <section className="budny-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <section className="budny-card grid-span-full" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <h2 className="card-title">การตั้งค่ากระเป๋าบัตรและรูปภาพ</h2>
 
           <div className="counter-row">

@@ -51,11 +51,7 @@ VALUES
     ('KRUNGSRI_HOMEPRO', 'Krungsri', 'Krungsri HomePro Visa Platinum', 'VISA',
      (SELECT id FROM budny.reward_currencies WHERE code = 'KRUNGSRI_POINT'),
      802.50, NULL, 1, 2.50, 1.00, FALSE,
-     'https://www.krungsricard.com/getattachment/08a2deb5-1ea1-4b92-90bb-fc363f11af29/Homepro-Visa-Platinum-(2).png?lang=th-TH&ext=.png', TRUE),
-    ('KTC_CREDIT', 'KTC', 'KTC (Visa / Mastercard / UnionPay)', 'MULTI',
-     (SELECT id FROM budny.reward_currencies WHERE code = 'KTC_FOREVER'),
-     0.00, NULL, NULL, 2.50, 1.00, FALSE,
-     'https://www.ktc.co.th/upload/pub/media/sites/creditcard/img/new-cards/KTC-VISA-PLATINUM-newdesign.webp', TRUE)
+     'https://www.krungsricard.com/getattachment/08a2deb5-1ea1-4b92-90bb-fc363f11af29/Homepro-Visa-Platinum-(2).png?lang=th-TH&ext=.png', TRUE)
 ON CONFLICT (code) DO UPDATE SET
     issuer_bank = EXCLUDED.issuer_bank,
     card_name = EXCLUDED.card_name,
@@ -232,7 +228,6 @@ SELECT
         WHEN 'KBANK_TITANIUM' THEN 4
         WHEN 'BBL_M_LUXE' THEN 5
         WHEN 'KRUNGSRI_HOMEPRO' THEN 6
-        WHEN 'KTC_CREDIT' THEN 7
         ELSE 99
     END
 FROM budny.credit_cards cc
@@ -705,30 +700,7 @@ VALUES
      NULL, NULL, NULL, NULL, NULL, NULL,
      0, 'FULL_ONLY', 'ANY',
      FALSE, FALSE, FALSE, FALSE, NULL, NULL, 5,
-     'เมื่อชำระค่าโดยสารเต็มจำนวนผ่านบัตร'),
-
-    -- KTC CREDIT (Verified on ktc.co.th)
-    ('KTC_BASE_FOREVER',
-     (SELECT id FROM budny.credit_cards WHERE code = 'KTC_CREDIT'),
-     NULL,
-     'KTC คะแนนปกติ KTC FOREVER (ทุก 25 บ. = 1 คะแนน ไม่มีวันหมดอายุ)',
-     'POINTS', 'PERMANENT_BASE', '2026-01-01', NULL,
-     (SELECT id FROM budny.reward_currencies WHERE code = 'KTC_FOREVER'),
-     NULL, 1.000, 25.00, NULL, NULL,
-     0, 'FULL_ONLY', 'ANY',
-     FALSE, FALSE, FALSE, FALSE, NULL, NULL, 0,
-     'ฟรีค่าธรรมเนียมรายปีตลอดชีพ และคะแนน KTC FOREVER ไม่มีวันหมดอายุ'),
-
-    ('KTC_PTT_3PCT',
-     (SELECT id FROM budny.credit_cards WHERE code = 'KTC_CREDIT'),
-     NULL,
-     'KTC เติมน้ำมัน PTT Station คืนเงิน 3% (ยอด >= 1,000 บ./สลิป)',
-     'CASHBACK', 'CAMPAIGN_PROMO', '2026-01-01', NULL,
-     (SELECT id FROM budny.reward_currencies WHERE code = 'THB_CASHBACK'),
-     3.000, NULL, NULL, NULL, NULL,
-     1000, 'FULL_ONLY', 'THB_DOMESTIC',
-     FALSE, FALSE, FALSE, TRUE, 'KTC Web / SMS', NULL, 20,
-     'คืนสูงสุด 30 บ./สลิป สำหรับบัตร KTC Visa/Mastercard/UnionPay เมื่อลงทะเบียนรับสิทธิ์ (เช็กวันสิ้นสุดรอบแคมเปญในแอป KTC Mobile)')
+     'เมื่อชำระค่าโดยสารเต็มจำนวนผ่านบัตร')
 ON CONFLICT (rule_code) DO UPDATE SET
     title = EXCLUDED.title,
     rate_pct = EXCLUDED.rate_pct,
@@ -908,11 +880,4 @@ WHERE (r.rule_code IN ('KRUNGSRI_HP_3PCT', 'KRUNGSRI_HP_0PCT_10M') AND m.code = 
    OR (r.rule_code = 'KRUNGSRI_PAYSAVE_DINING' AND m.code = 'GENERAL_RESTAURANT')
    OR (r.rule_code = 'KRUNGSRI_PAYSAVE_PTT' AND m.code = 'PTT')
    OR (r.rule_code = 'KRUNGSRI_PAYSAVE_TRAVEL' AND m.code IN ('AIRLINES_PAYSAVE', 'TRAVEL_OTA_THB'))
-   OR (r.rule_code = 'KRUNGSRI_HP_TRAVEL_INS_6M' AND m.code IN ('AIRLINES_PAYSAVE', 'AIRLINES_GENERAL'))
-UNION ALL
--- KTC rules
-SELECT r.id, 'INCLUDE', NULL::INT, m.id, NULL::INT, NULL::VARCHAR(10)
-FROM budny.card_rules r
-CROSS JOIN budny.merchants m
-WHERE r.rule_code = 'KTC_PTT_3PCT'
-  AND m.code = 'PTT';
+   OR (r.rule_code = 'KRUNGSRI_HP_TRAVEL_INS_6M' AND m.code IN ('AIRLINES_PAYSAVE', 'AIRLINES_GENERAL'));

@@ -136,6 +136,195 @@ function formatBenefitLabel(
   return `${effectivePct.toFixed(2)}%`;
 }
 
+export interface UnregisteredPromoHint {
+  cardName: string;
+  benefitLabel: string;
+  ruleTitle: string;
+  registrationCode: string | null;
+  registrationChannel: string | null;
+}
+
+export function findBetterUnregisteredPromo(
+  merchant: Merchant,
+  payload: BootstrapPayload,
+  condition: ScenarioCondition,
+  currentWinner: ScoredCardResult
+): UnregisteredPromoHint | null {
+  const strategy = payload.strategy;
+  const birthdayActive = isBirthdayMonthActive(payload);
+  const selectedChannel = payload.paymentChannels.find(
+    (pc) => pc.code === condition.paymentChannelCode
+  );
+
+  const eligibleWalletCards = payload.wallet.filter((wc) => {
+    if (!wc.is_owned) return false;
+    if (strategy.only_carried_cards_in_store && condition.isInStore && !wc.is_carried) {
+      return false;
+    }
+    return true;
+  });
+
+  const scopeMap = new Map<number, typeof payload.ruleScopes>();
+  for (const s of payload.ruleScopes) {
+    const arr = scopeMap.get(s.rule_id) ?? [];
+    arr.push(s);
+    scopeMap.set(s.rule_id, arr);
+  }
+
+  let bestHint: (UnregisteredPromoHint & { weightedScore: number; effectiveReturnPct: number }) | null = null;
+
+  for (const wc of eligibleWalletCards) {
+    const cardRules = payload.rules.filter((r) => r.card_id === wc.card_id);
+    const activeRules = cardRules.filter((r) => {
+      if (condition.targetDate < r.effective_date) return false;
+      if (r.expiry_date && condition.targetDate > r.expiry_date) return false;
+      return true;
+    });
+
+    // Skip cards excluded for this merchant/category/channel
+    const isExcluded = activeRules.some((r) => {
+      if (r.rule_type !== "EXCLUSION") return false;
+      const scopes = scopeMap.get(r.rule_id) ?? [];
+      return scopes.some(
+        (s) =>
+          s.scope_polarity === "EXCLUDE" &&
+          ((s.merchant_id !== null && s.merchant_id === merchant.id) ||
+            (s.category_id !== null && s.category_id === merchant.category_id) ||
+            (s.payment_channel_id !== null &&
+              selectedChannel &&
+              s.payment_channel_id === selectedChannel.id))
+      );
+    });
+    if (isExcluded) continue;
+
+    let insuranceBonus = 0;
+    for (const r of activeRules) {
+      if (r.rule_type === "INSURANCE") {
+        insuranceBonus = Math.max(insuranceBonus, 3.0);
+      }
+    }
+
+    const needsWaiver =
+      wc.prioritize_for_waiver ||
+      (wc.remaining_waiver_spend_thb !== null && wc.remaining_waiver_spend_thb > 0) ||
+      (wc.remaining_waiver_tx_count !== null && wc.remaining_waiver_tx_count > 0);
+    const waiverBonus = needsWaiver
+      ? strategy.waiver_boost_pct * (strategy.strategy_mode === "FEE_WAIVER_PUSH" ? 3.0 : 1.0)
+      : 0;
+
+    for (const r of activeRules) {
+      if (r.rule_type === "EXCLUSION" || !r.requires_registration) continue;
+
+      const reg = payload.registrations.find(
+        (pr) => pr.user_card_id === wc.user_card_id && pr.rule_id === r.rule_id
+      );
+      if (reg?.status === "REGISTERED") continue;
+
+      // Payment mode check
+      if (r.payment_mode !== "ANY" && r.payment_mode !== condition.paymentMode) {
+        continue;
+      }
+      // Currency scope check
+      if (merchant.default_currency !== "THB") {
+        if (r.currency_scope === "THB_DOMESTIC") continue;
+      } else if (merchant.is_foreign_registered) {
+        if (r.currency_scope === "THB_DOMESTIC" || r.currency_scope === "NON_THB_FOREIGN") {
+          continue;
+        }
+      } else {
+        if (r.currency_scope === "NON_THB_FOREIGN") continue;
+      }
+      // Min/max spend check
+      if (condition.sampleSpendThb < r.min_spend_per_slip) continue;
+      if (r.max_spend_per_slip !== null && condition.sampleSpendThb > r.max_spend_per_slip) {
+        continue;
+      }
+      if (r.requires_regular_price && !condition.isRegularPrice) continue;
+      if (r.requires_birthday_month && !birthdayActive) continue;
+      if (r.requires_selected_cat) {
+        const selectedCode = wc.selected_category_code ?? "";
+        const allowedMerchants = UP2ME_CATEGORY_MERCHANTS[selectedCode];
+        if (!allowedMerchants || !allowedMerchants.has(merchant.code)) continue;
+      }
+      if (r.rule_type === "INSURANCE" && condition.paymentMode !== "FULL_ONLY") {
+        continue;
+      }
+
+      // Scope check
+      const scopes = scopeMap.get(r.rule_id) ?? [];
+      const includes = scopes.filter((s) => s.scope_polarity === "INCLUDE");
+      if (includes.length > 0) {
+        const matched = includes.some(
+          (s) =>
+            (s.merchant_id !== null && s.merchant_id === merchant.id) ||
+            (s.category_id !== null && s.category_id === merchant.category_id) ||
+            (s.payment_channel_id !== null &&
+              selectedChannel &&
+              s.payment_channel_id === selectedChannel.id)
+        );
+        if (!matched) continue;
+      }
+
+      // Cap check
+      if (r.cap_group_id !== null) {
+        const capStatus = payload.capStatuses.find(
+          (cs) => cs.user_card_id === wc.user_card_id && cs.cap_group_id === r.cap_group_id
+        );
+        if (capStatus && (capStatus.is_cap_full || capStatus.used_value >= capStatus.cap_value)) {
+          continue;
+        }
+      }
+
+      const eff = getEffectiveReturnPct(r, payload, condition.sampleSpendThb);
+      const mult = getStrategyMultiplier(r, strategy);
+      let weighted = eff * mult + (r.priority_override || 0) * 0.01 + waiverBonus;
+      if (strategy.strategy_mode === "INSURANCE_SAFETY_FIRST") {
+        weighted += insuranceBonus;
+      }
+
+      if (!bestHint || weighted > bestHint.weightedScore) {
+        bestHint = {
+          cardName: wc.display_card_label,
+          benefitLabel: formatBenefitLabel(r, eff),
+          ruleTitle: r.title,
+          registrationCode: r.registration_code,
+          registrationChannel: r.registration_channel,
+          weightedScore: weighted,
+          effectiveReturnPct: eff,
+        };
+      }
+    }
+  }
+
+  if (bestHint) {
+    const isStrictlyBetter =
+      bestHint.weightedScore > currentWinner.weightedScore + 0.001 ||
+      bestHint.effectiveReturnPct > currentWinner.effectiveReturnPct + 0.05;
+    if (isStrictlyBetter) {
+      return {
+        cardName: bestHint.cardName,
+        benefitLabel: bestHint.benefitLabel,
+        ruleTitle: bestHint.ruleTitle,
+        registrationCode: bestHint.registrationCode,
+        registrationChannel: bestHint.registrationChannel,
+      };
+    }
+  }
+
+  // Fallback: if the winning promo itself requires registration and isn't registered yet
+  if (currentWinner.registrationRequired && !currentWinner.isRegistered && currentWinner.primaryRule) {
+    return {
+      cardName: currentWinner.walletCard.display_card_label,
+      benefitLabel: currentWinner.benefitLabel,
+      ruleTitle: currentWinner.primaryRule.title,
+      registrationCode: currentWinner.registrationCode,
+      registrationChannel: currentWinner.registrationChannel,
+    };
+  }
+
+  return null;
+}
+
 export function isBirthdayMonthActive(payload: BootstrapPayload): boolean {
   if (payload.user.ui_preferences.simulate_birthday_month) return true;
   if (!payload.user.birth_month) return false;
