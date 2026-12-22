@@ -100,9 +100,21 @@ function getEffectiveReturnPct(
   return 0;
 }
 
+function getShortCurrencyLabel(
+  currencyCode: string | null,
+  payload: BootstrapPayload
+): string {
+  if (!currencyCode) return "คะแนน";
+  const found = payload.currencies.find((c) => c.code === currencyCode);
+  if (!found) return currencyCode;
+  // Strip trailing parenthetical issuer notes e.g. "POINTX (CardX)" -> "POINTX"
+  return found.name.replace(/\s*\([^)]*\)\s*$/, "").trim() || currencyCode;
+}
+
 function formatBenefitLabel(
   rule: ActiveCardRule,
-  effectivePct: number
+  effectivePct: number,
+  payload: BootstrapPayload
 ): string {
   if (rule.rule_type === "EXCLUSION") return "0% (ยกเว้น)";
   if (rule.rule_type === "CASHBACK") {
@@ -113,12 +125,7 @@ function formatBenefitLabel(
   }
   if (rule.rule_type === "POINTS") {
     const pts = rule.points_per_unit ?? 1;
-    const label =
-      rule.reward_currency_code === "M_POINT"
-        ? "M Point"
-        : rule.reward_currency_code === "KTC_FOREVER"
-        ? "KTC FOREVER"
-        : "POINTX";
+    const label = getShortCurrencyLabel(rule.reward_currency_code, payload);
     return `${label} x${pts} (~${effectivePct.toFixed(2)}%)`;
   }
   if (rule.rule_type === "FIXED_COUPON") {
@@ -128,7 +135,7 @@ function formatBenefitLabel(
     return `ผ่อน 0% ${rule.installment_months ?? 4} เดือน`;
   }
   if (rule.rule_type === "NON_SPEND_PERK") {
-    return rule.card_code === "UOB_ONE" ? "ตั๋วหนัง 1 ฟรี 1" : "สิทธิ์พิเศษติดบัตร";
+    return rule.title.includes("ตั๋วหนัง") ? "ตั๋วหนัง 1 ฟรี 1" : "สิทธิ์พิเศษติดบัตร";
   }
   if (rule.rule_type === "INSURANCE") {
     return "คุ้มครองประกัน";
@@ -285,7 +292,7 @@ export function findBetterUnregisteredPromo(
       if (!bestHint || weighted > bestHint.weightedScore) {
         bestHint = {
           cardName: wc.display_card_label,
-          benefitLabel: formatBenefitLabel(r, eff),
+          benefitLabel: formatBenefitLabel(r, eff, payload),
           ruleTitle: r.title,
           registrationCode: r.registration_code,
           registrationChannel: r.registration_channel,
@@ -394,11 +401,9 @@ export function scoreMerchantCards(
       }
     }
 
-    // Check foreign FX rule for non-THB merchants
-    if (merchant.default_currency !== "THB" && wc.card_code !== "BBL_M_LUXE") {
-      warnings.push(`มีค่า FX Fee ${wc.fx_fee_pct.toFixed(1)}% (แนะนำ BBL M Luxe หรือ Travel Card)`);
-    } else if (merchant.default_currency !== "THB" && wc.card_code === "BBL_M_LUXE") {
-      warnings.push(`ค่า FX Fee ${wc.fx_fee_pct.toFixed(1)}% (ยกเว้น M Point ในเขตยุโรป EEA)`);
+    // Check foreign FX rule for non-THB merchants dynamically from card's fx_fee_pct
+    if (merchant.default_currency !== "THB" && wc.fx_fee_pct > 0) {
+      warnings.push(`ค่าความเสี่ยงแปลงสกุลเงิน (FX Fee) ${wc.fx_fee_pct.toFixed(1)}%`);
     }
 
     if (isExcluded) {
@@ -565,7 +570,7 @@ export function scoreMerchantCards(
       primaryRule: bestRule,
       effectiveReturnPct: bestEffective,
       weightedScore: bestWeighted,
-      benefitLabel: formatBenefitLabel(bestRule, bestEffective),
+      benefitLabel: formatBenefitLabel(bestRule, bestEffective, payload),
       shortCondition: bestRule.title,
       warnings,
       isExcluded: false,

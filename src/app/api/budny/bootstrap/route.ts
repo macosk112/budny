@@ -9,6 +9,37 @@ export async function GET(req: NextRequest) {
     const user = await getCurrentUser(req);
     const userId = user.id;
 
+    // Auto-sync any newly added active catalog cards & reward currencies for this user
+    await Promise.all([
+      query(
+        `INSERT INTO budny.user_cards (user_id, card_id, is_owned, is_carried, ytd_spend_thb, ytd_tx_count, sort_order)
+         SELECT $1, cc.id, FALSE, FALSE, 0, 0, 100 + cc.id
+         FROM budny.credit_cards cc
+         WHERE cc.is_active = TRUE
+           AND NOT EXISTS (
+             SELECT 1 FROM budny.user_cards uc
+             WHERE uc.user_id = $1 AND uc.card_id = cc.id
+           )
+         ON CONFLICT (user_id, card_id) DO NOTHING`,
+        [userId]
+      ),
+      query(
+        `INSERT INTO budny.user_currency_valuations (user_id, currency_id, valuation_mode, thb_per_unit)
+         SELECT $1, rc.id, 'NORMAL', rc.default_thb_value
+         FROM budny.reward_currencies rc
+         WHERE EXISTS (
+           SELECT 1 FROM budny.credit_cards cc
+           WHERE cc.is_active = TRUE AND cc.primary_currency_id = rc.id
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM budny.user_currency_valuations ucv
+           WHERE ucv.user_id = $1 AND ucv.currency_id = rc.id
+         )
+         ON CONFLICT (user_id, currency_id) DO NOTHING`,
+        [userId]
+      ),
+    ]);
+
     const [
       strategies,
       valuations,

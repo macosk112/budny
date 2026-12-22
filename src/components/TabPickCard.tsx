@@ -41,14 +41,43 @@ const UP2ME_CATEGORY_CODES = new Set([
   "UP2ME_SHOPPING",
 ]);
 
+const ONLINE_PARENT_GROUPS = new Set([
+  "STREAMING",
+  "ECOMMERCE",
+  "CLOUD_AI",
+  "FOOD_DELIVERY",
+  "OTA",
+]);
+
+function getTodayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 function getInitialCondition(merchant: Merchant): ScenarioCondition {
+  const isOnline =
+    ONLINE_PARENT_GROUPS.has(merchant.parent_group ?? "") ||
+    [
+      "SHOPEE_LAZADA_TIKTOK",
+      "YOUTUBE_PREMIUM",
+      "STREAMING_APPS",
+      "GOOGLE_AI_PRO",
+      "GOOGLE_CLOUD",
+      "GRABFOOD",
+      "TRAVEL_OTA_THB",
+      "SONO_HOTELS",
+    ].includes(merchant.code);
+
   return {
-    targetDate: "2026-12-17",
+    targetDate: getTodayIsoDate(),
     paymentMode: "FULL_ONLY",
     isRegularPrice: true,
     sampleSpendThb: merchant.code === "AIRLINES_PAYSAVE" || merchant.code === "TRAVEL_OTA_THB" ? 5000 : 1000,
     paymentChannelCode: null,
-    isInStore: !["SHOPEE_LAZADA_TIKTOK", "YOUTUBE_PREMIUM", "STREAMING_APPS", "GOOGLE_AI_PRO", "GOOGLE_CLOUD", "GRABFOOD", "TRAVEL_OTA_THB", "SONO_HOTELS"].includes(merchant.code),
+    isInStore: !isOnline,
   };
 }
 
@@ -504,10 +533,27 @@ export function TabPickCard({
           );
           const isRegHintOpen = Boolean(regHintOpenIds[merchant.id]);
 
+          const scopedRuleIds = new Set(
+            payload.ruleScopes
+              .filter(
+                (s) =>
+                  s.scope_polarity === "INCLUDE" &&
+                  (s.merchant_id === merchant.id || s.category_id === merchant.category_id)
+              )
+              .map((s) => s.rule_id)
+          );
+          const merchantRules = payload.rules.filter((r) => scopedRuleIds.has(r.rule_id));
+
           const show2027Toggle = ["MRT_EMV", "BTS", "CAFE_AMAZON", "SEVEN_ELEVEN", "GRAB", "GRABFOOD", "WATSONS", "TRUE_TELECOM"].includes(merchant.code);
-          const showRegularPriceToggle = ["THE_MALL_DEPT", "GOURMET_MARKET", "POWER_MALL", "HOMEPRO"].includes(merchant.code);
-          const showInstallmentToggle = ["HOMEPRO", "IKEA", "THE_MALL_DEPT", "POWER_MALL", "OTHER_DEPT_STORE"].includes(merchant.code);
-          const showSpendPills = ["SEVEN_ELEVEN", "PTT", "BANGCHAK", "GENERAL_RESTAURANT", "AIRLINES_PAYSAVE", "TRAVEL_OTA_THB"].includes(merchant.code);
+          const showRegularPriceToggle =
+            ["THE_MALL_DEPT", "GOURMET_MARKET", "POWER_MALL", "HOMEPRO"].includes(merchant.code) ||
+            merchantRules.some((r) => r.requires_regular_price);
+          const showInstallmentToggle =
+            ["HOMEPRO", "IKEA", "THE_MALL_DEPT", "POWER_MALL", "OTHER_DEPT_STORE"].includes(merchant.code) ||
+            merchantRules.some((r) => r.payment_mode === "INSTALLMENT_ONLY");
+          const showSpendPills =
+            ["SEVEN_ELEVEN", "PTT", "BANGCHAK", "GENERAL_RESTAURANT", "AIRLINES_PAYSAVE", "TRAVEL_OTA_THB"].includes(merchant.code) ||
+            merchantRules.some((r) => r.min_spend_per_slip >= 500);
           const showTrueMoneyToggle = ["SEVEN_ELEVEN", "TRUE_TELECOM"].includes(merchant.code);
 
           return (

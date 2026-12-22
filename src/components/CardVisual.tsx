@@ -68,6 +68,53 @@ const CARD_PALETTES: Record<
   },
 };
 
+const BANK_PALETTES: Array<{
+  match: string;
+  bg1: string;
+  bg2: string;
+  accent: string;
+  text: string;
+}> = [
+  { match: "uob", bg1: "#E4EFF8", bg2: "#CBE0F2", accent: "#285D94", text: "#1B3F66" },
+  { match: "cardx", bg1: "#EFEAFB", bg2: "#DFD4F8", accent: "#553C9A", text: "#3C2873" },
+  { match: "scb", bg1: "#EFEAFB", bg2: "#DFD4F8", accent: "#553C9A", text: "#3C2873" },
+  { match: "kbank", bg1: "#E5F5EC", bg2: "#C8EAD7", accent: "#176B45", text: "#114D32" },
+  { match: "kasikorn", bg1: "#E5F5EC", bg2: "#C8EAD7", accent: "#176B45", text: "#114D32" },
+  { match: "bangkok", bg1: "#E9ECF7", bg2: "#D4DAF0", accent: "#2B408C", text: "#1E2D66" },
+  { match: "bbl", bg1: "#E9ECF7", bg2: "#D4DAF0", accent: "#2B408C", text: "#1E2D66" },
+  { match: "krungsri", bg1: "#FFF1E2", bg2: "#FDE0C2", accent: "#A85116", text: "#75370D" },
+  { match: "ktc", bg1: "#EDF2F0", bg2: "#DCE5E1", accent: "#2E3A46", text: "#2E3A46" },
+  { match: "ttb", bg1: "#E9F2FB", bg2: "#D1E4F7", accent: "#1D5A8A", text: "#154166" },
+  { match: "aeon", bg1: "#FCEBF4", bg2: "#F7D5E8", accent: "#A32C68", text: "#701C47" },
+];
+
+function deriveCardTag(cardName: string, issuerBank: string): string {
+  const bankPrefix = issuerBank.split(/\s+/)[0] ?? "";
+  let cleaned = cardName.trim();
+  if (bankPrefix && cleaned.toLowerCase().startsWith(bankPrefix.toLowerCase())) {
+    cleaned = cleaned.slice(bankPrefix.length).trim();
+  }
+  cleaned = cleaned
+    .replace(/\b(Visa|Mastercard|UnionPay|JCB|Signature|Platinum|Credit Card)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (cleaned || cardName).toUpperCase().slice(0, 14);
+}
+
+function getFallbackPalette(cardCode: string, cardName: string, issuerBank: string) {
+  const known = CARD_PALETTES[cardCode];
+  if (known) return known;
+  const hay = `${issuerBank} ${cardName} ${cardCode}`.toLowerCase();
+  const bankMatch = BANK_PALETTES.find((b) => hay.includes(b.match));
+  return {
+    bg1: bankMatch?.bg1 ?? "#EEF3F1",
+    bg2: bankMatch?.bg2 ?? "#DCE6E2",
+    accent: bankMatch?.accent ?? "#146356",
+    text: bankMatch?.text ?? "#2E3A46",
+    tag: deriveCardTag(cardName, issuerBank),
+  };
+}
+
 export function CardVisual({
   cardCode,
   cardName,
@@ -91,13 +138,7 @@ export function CardVisual({
     }
   }, [imageUrl, useWebImages]);
 
-  const palette = CARD_PALETTES[cardCode] ?? {
-    bg1: "#EEF3F1",
-    bg2: "#DCE6E2",
-    accent: "#146356",
-    text: "#2E3A46",
-    tag: cardCode,
-  };
+  const palette = getFallbackPalette(cardCode, cardName, issuerBank);
 
   const sizeClass =
     size === "sm"
