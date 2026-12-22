@@ -260,6 +260,9 @@ export function findBetterUnregisteredPromo(
       // Scope check
       const scopes = scopeMap.get(r.rule_id) ?? [];
       const includes = scopes.filter((s) => s.scope_polarity === "INCLUDE");
+      if (r.rule_type === "NON_SPEND_PERK" && includes.length === 0) {
+        continue;
+      }
       if (includes.length > 0) {
         const matched = includes.some(
           (s) =>
@@ -468,6 +471,9 @@ export function scoreMerchantCards(
       // Scope check
       const scopes = scopeMap.get(r.rule_id) ?? [];
       const includes = scopes.filter((s) => s.scope_polarity === "INCLUDE");
+      if (r.rule_type === "NON_SPEND_PERK" && includes.length === 0) {
+        continue;
+      }
       if (includes.length > 0) {
         const matched = includes.some(
           (s) =>
