@@ -104,7 +104,8 @@ function getShortCurrencyLabel(
   currencyCode: string | null,
   payload: BootstrapPayload
 ): string {
-  if (!currencyCode) return "คะแนน";
+  const lang = payload.user.ui_preferences.lang === "en" ? "en" : "th";
+  if (!currencyCode) return lang === "en" ? "Points" : "คะแนน";
   const found = payload.currencies.find((c) => c.code === currencyCode);
   if (!found) return currencyCode;
   // Strip trailing parenthetical issuer notes e.g. "POINTX (CardX)" -> "POINTX"
@@ -116,12 +117,19 @@ function formatBenefitLabel(
   effectivePct: number,
   payload: BootstrapPayload
 ): string {
-  if (rule.rule_type === "EXCLUSION") return "0% (ยกเว้น)";
+  const lang = payload.user.ui_preferences.lang === "en" ? "en" : "th";
+  if (rule.rule_type === "EXCLUSION") {
+    return lang === "en" ? "0% (Excluded)" : "0% (ยกเว้น)";
+  }
   if (rule.rule_type === "CASHBACK") {
-    return `คืนเงิน ${Number(rule.rate_pct ?? 0).toFixed(rule.rate_pct && rule.rate_pct % 1 !== 0 ? 2 : 0)}%`;
+    const pct = Number(rule.rate_pct ?? 0).toFixed(
+      rule.rate_pct && rule.rate_pct % 1 !== 0 ? 2 : 0
+    );
+    return lang === "en" ? `Cashback ${pct}%` : `คืนเงิน ${pct}%`;
   }
   if (rule.rule_type === "INSTANT_DISCOUNT") {
-    return `ลดทันที ${Number(rule.rate_pct ?? 0).toFixed(0)}%`;
+    const pct = Number(rule.rate_pct ?? 0).toFixed(0);
+    return lang === "en" ? `${pct}% Instant Off` : `ลดทันที ${pct}%`;
   }
   if (rule.rule_type === "POINTS") {
     const pts = rule.points_per_unit ?? 1;
@@ -129,27 +137,50 @@ function formatBenefitLabel(
     return `${label} x${pts} (~${effectivePct.toFixed(2)}%)`;
   }
   if (rule.rule_type === "FIXED_COUPON") {
-    return `e-Coupon ${rule.fixed_reward_thb ?? 100} บ.`;
+    const amt = rule.fixed_reward_thb ?? 100;
+    return lang === "en" ? `฿${amt} e-Coupon` : `e-Coupon ${amt} บ.`;
   }
   if (rule.rule_type === "INSTALLMENT_0_PCT") {
-    return `ผ่อน 0% ${rule.installment_months ?? 4} เดือน`;
+    const mos = rule.installment_months ?? 4;
+    return lang === "en" ? `0% · ${mos} mos` : `ผ่อน 0% ${mos} เดือน`;
   }
   if (rule.rule_type === "NON_SPEND_PERK") {
     if (rule.cap_basis === "USAGE_COUNT" && rule.cap_value !== null) {
-      const unit = rule.reset_period === "CAMPAIGN" ? "แคมเปญ" : "ปี";
-      return `ฟรี ${Number(rule.cap_value)} ครั้ง/${unit}`;
+      const unit =
+        lang === "en"
+          ? rule.reset_period === "CAMPAIGN"
+            ? "camp."
+            : "yr"
+          : rule.reset_period === "CAMPAIGN"
+          ? "แคมเปญ"
+          : "ปี";
+      return lang === "en"
+        ? `Free ${Number(rule.cap_value)}x/${unit}`
+        : `ฟรี ${Number(rule.cap_value)} ครั้ง/${unit}`;
     }
     if (rule.title.includes("ราคาพิเศษ")) {
-      return "ราคาพิเศษ / แลกพอยท์";
+      return lang === "en" ? "Special Deal / Points" : "ราคาพิเศษ / แลกพอยท์";
     }
     if (rule.title.includes("Airport Lounge")) {
       const m = rule.title.match(/(\d+)\s*ครั้ง/);
-      return m ? `ฟรี ${m[1]} ครั้ง` : "สิทธิ์ Airport Lounge";
+      return m
+        ? lang === "en"
+          ? `Free ${m[1]}x`
+          : `ฟรี ${m[1]} ครั้ง`
+        : lang === "en"
+        ? "Airport Lounge Perk"
+        : "สิทธิ์ Airport Lounge";
     }
-    return rule.title.includes("ตั๋วหนัง") ? "ตั๋วหนัง 1 ฟรี 1" : "สิทธิ์พิเศษติดบัตร";
+    return rule.title.includes("ตั๋วหนัง")
+      ? lang === "en"
+        ? "Movie 1-for-1"
+        : "ตั๋วหนัง 1 ฟรี 1"
+      : lang === "en"
+      ? "Card Perk"
+      : "สิทธิ์พิเศษติดบัตร";
   }
   if (rule.rule_type === "INSURANCE") {
-    return "คุ้มครองประกัน";
+    return lang === "en" ? "Insurance" : "คุ้มครองประกัน";
   }
   return `${effectivePct.toFixed(2)}%`;
 }
@@ -367,6 +398,7 @@ export function scoreMerchantCards(
   payload: BootstrapPayload,
   condition: ScenarioCondition
 ): ScoredCardResult[] {
+  const lang = payload.user.ui_preferences.lang === "en" ? "en" : "th";
   const strategy = payload.strategy;
   const birthdayActive = isBirthdayMonthActive(payload);
   const selectedChannel = payload.paymentChannels.find(
@@ -431,7 +463,11 @@ export function scoreMerchantCards(
 
     // Check foreign FX rule for non-THB merchants dynamically from card's fx_fee_pct
     if (merchant.default_currency !== "THB" && wc.fx_fee_pct > 0) {
-      warnings.push(`ค่าความเสี่ยงแปลงสกุลเงิน (FX Fee) ${wc.fx_fee_pct.toFixed(1)}%`);
+      warnings.push(
+        lang === "en"
+          ? `FX conversion fee ${wc.fx_fee_pct.toFixed(1)}%`
+          : `ค่าความเสี่ยงแปลงสกุลเงิน (FX Fee) ${wc.fx_fee_pct.toFixed(1)}%`
+      );
     }
 
     if (isExcluded) {
@@ -440,8 +476,8 @@ export function scoreMerchantCards(
         primaryRule: activeRules.find((r) => r.rule_type === "EXCLUSION") ?? null,
         effectiveReturnPct: 0,
         weightedScore: -1,
-        benefitLabel: "0% (ยกเว้น)",
-        shortCondition: "ไม่ร่วมรายการ / ได้ 0%",
+        benefitLabel: lang === "en" ? "0% (Excluded)" : "0% (ยกเว้น)",
+        shortCondition: lang === "en" ? "Excluded / 0% reward" : "ไม่ร่วมรายการ / ได้ 0%",
         warnings,
         isExcluded: true,
         isPromotedDueToCap: false,
@@ -538,7 +574,11 @@ export function scoreMerchantCards(
               cappedLoungeRule = r;
             }
           }
-          warnings.push(`เต็มเพดานแล้ว (${capStatus.cap_group_name})`);
+          warnings.push(
+            lang === "en"
+              ? `Cap full (${capStatus.cap_group_name})`
+              : `เต็มเพดานแล้ว (${capStatus.cap_group_name})`
+          );
           continue;
         }
       }
@@ -551,7 +591,9 @@ export function scoreMerchantCards(
         const isReg = reg?.status === "REGISTERED";
         if (strategy.ignore_unregistered_promos && !isReg) {
           warnings.push(
-            `ซ่อนโปรฯ ยังไม่ลงทะเบียน (${r.registration_code ?? r.registration_channel ?? r.title})`
+            lang === "en"
+              ? `Hidden unregistered promo (${r.registration_code ?? r.registration_channel ?? r.title})`
+              : `ซ่อนโปรฯ ยังไม่ลงทะเบียน (${r.registration_code ?? r.registration_channel ?? r.title})`
           );
           continue;
         }
@@ -568,7 +610,10 @@ export function scoreMerchantCards(
             primaryRule: cappedLoungeRule,
             effectiveReturnPct: 0,
             weightedScore: 0,
-            benefitLabel: "ใช้สิทธิ์ครบแล้ว (0 ครั้งคงเหลือ)",
+            benefitLabel:
+              lang === "en"
+                ? "Quota used up (0 left)"
+                : "ใช้สิทธิ์ครบแล้ว (0 ครั้งคงเหลือ)",
             shortCondition: cappedLoungeRule.title,
             warnings,
             isExcluded: false,
@@ -586,8 +631,14 @@ export function scoreMerchantCards(
             primaryRule: null,
             effectiveReturnPct: 0,
             weightedScore: -0.5,
-            benefitLabel: "ไม่มีสิทธิ์ฟรี (0 ครั้ง/ปี)",
-            shortCondition: "ไม่มีสิทธิ์ห้องรับรองสนามบินฟรีติดบัตร",
+            benefitLabel:
+              lang === "en"
+                ? "No free quota (0x/yr)"
+                : "ไม่มีสิทธิ์ฟรี (0 ครั้ง/ปี)",
+            shortCondition:
+              lang === "en"
+                ? "No complimentary lounge visits"
+                : "ไม่มีสิทธิ์ห้องรับรองสนามบินฟรีติดบัตร",
             warnings: [],
             isExcluded: false,
             isPromotedDueToCap: false,
@@ -655,8 +706,17 @@ export function scoreMerchantCards(
     const isRegistered = regRow?.status === "REGISTERED";
 
     if (bestRule.requires_registration && !isRegistered) {
-      const codeHint = bestRule.registration_code ? `โค้ด ${bestRule.registration_code}` : "ต้องลงทะเบียน";
-      warnings.push(`${codeHint} (${bestRule.registration_channel ?? "แอป/SMS"})`);
+      const codeHint =
+        lang === "en"
+          ? bestRule.registration_code
+            ? `Code ${bestRule.registration_code}`
+            : "Registration required"
+          : bestRule.registration_code
+          ? `โค้ด ${bestRule.registration_code}`
+          : "ต้องลงทะเบียน";
+      warnings.push(
+        `${codeHint} (${bestRule.registration_channel ?? (lang === "en" ? "App/SMS" : "แอป/SMS")})`
+      );
     }
 
     rawResults.push({

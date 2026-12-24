@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { UiLang } from "@/lib/i18n";
 
 interface GreetingSplashProps {
   isReady: boolean;
   manualOpen?: boolean;
   onDismissManual?: () => void;
+  lang?: UiLang;
 }
 
 export function GreetingSplash({
   isReady,
   manualOpen = false,
   onDismissManual,
+  lang = "th",
 }: GreetingSplashProps) {
   const [minElapsed, setMinElapsed] = useState(false);
   const [maxElapsed, setMaxElapsed] = useState(false);
@@ -78,7 +81,11 @@ export function GreetingSplash({
       aria-modal={manualOpen ? true : undefined}
       aria-label={
         manualOpen
-          ? "หน้าจอต้อนรับ budny แตะเพื่อกลับเข้าแอป"
+          ? lang === "en"
+            ? "budny welcome screen, tap to return"
+            : "หน้าจอต้อนรับ budny แตะเพื่อกลับเข้าแอป"
+          : lang === "en"
+          ? "Opening budny"
           : "กำลังเปิดแอป budny"
       }
       onClick={manualOpen ? dismissManual : undefined}
@@ -91,9 +98,15 @@ export function GreetingSplash({
         />
         <div className="greeting-light-sweep" />
       </div>
-      <div className="greeting-subtitle">budny · คู่หูเลือกบัตรที่คุ้มที่สุด</div>
+      <div className="greeting-subtitle">
+        {lang === "en"
+          ? "budny · Your smartest card picker"
+          : "budny · คู่หูเลือกบัตรที่คุ้มที่สุด"}
+      </div>
       {manualOpen && (
-        <div className="greeting-tap-hint">แตะที่ใดก็ได้เพื่อกลับเข้าแอป</div>
+        <div className="greeting-tap-hint">
+          {lang === "en" ? "Tap anywhere to return" : "แตะที่ใดก็ได้เพื่อกลับเข้าแอป"}
+        </div>
       )}
     </div>
   );

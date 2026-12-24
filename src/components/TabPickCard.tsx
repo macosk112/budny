@@ -2,6 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  getCategoryShortLabel,
+  getMerchantDisplay,
+  MERCHANT_EN_LABELS,
+  PARENT_GROUP_LABELS_I18N,
+  STRATEGY_CHIP_LABELS_I18N,
+  type UiLang,
+} from "@/lib/i18n";
+import {
   findBetterUnregisteredPromo,
   isBirthdayMonthActive,
   scoreMerchantCards,
@@ -13,10 +21,12 @@ import type {
   WalletCard,
 } from "@/lib/types";
 import { CardVisual } from "./CardVisual";
-import { IconChevron, IconReorder } from "./Icons";
+import { IconCardStack, IconChevron, IconReorder, LangSwitchPill } from "./Icons";
 
 interface TabPickCardProps {
   payload: BootstrapPayload;
+  lang: UiLang;
+  onChangeLang: (next: UiLang) => void;
   onJumpTab: (tab: "pick" | "cards" | "strategy" | "guide") => void;
   onZoomCard: (card: WalletCard) => void;
   onOpenGreeting: () => void;
@@ -37,42 +47,8 @@ const CATCH_ALL_MERCHANT_CODES = new Set([
   "AIRLINES_GENERAL",
 ]);
 
-const PARENT_GROUP_LABELS: Record<string, string> = {
-  AIRLINE: "สายการบิน & ขนส่ง",
-  CAFE_DESSERT: "คาเฟ่ & ของหวาน",
-  CAR_RENTAL: "รถเช่า & รับส่งสนามบิน",
-  DINING_CHIDLOM: "ร้านอาหารย่านชิดลม / เซ็นทรัล",
-  DINING_JP: "ร้านอาหารญี่ปุ่น",
-  DINING_TH_CN: "ร้านอาหารไทย & จีน",
-  DINING_VENUE: "ศูนย์อาหาร & แหล่งรวมร้าน",
-  DINING_WEST: "ร้านอาหารตะวันตก & นานาชาติ",
-  FASTFOOD: "ฟาสต์ฟู้ด",
-  FOOD_DELIVERY: "เดลิเวอรีอาหาร",
-  FURNITURE: "เฟอร์นิเจอร์ & ของแต่งบ้าน",
-  HOME_IMPROVEMENT: "วัสดุ & ซ่อมแซมบ้าน",
-  HOSPITAL: "โรงพยาบาล & ศูนย์การแพทย์",
-  HOTEL: "โรงแรม & รีสอร์ต",
-  HOTEL_DINING: "ห้องอาหารโรงแรม",
-  INSURANCE: "บริษัทประกัน",
-  OTA: "แอปจองเที่ยว & โรงแรม",
-  OVERSEAS_HK_MO: "สิทธิพิเศษฮ่องกง & มาเก๊า",
-  OVERSEAS_JP: "สิทธิพิเศษญี่ปุ่น",
-  STREAMING: "สตรีมมิ่ง & แอปบันเทิง",
-  TELCO: "เครือข่ายมือถือ & อินเทอร์เน็ต",
-  WATER_PARK: "สวนน้ำ & สถานบันเทิง",
-  OTHER: "ร้านค้าอื่นๆ ที่ร่วมโปร",
-};
-
 const RECENT_MERCHANTS_STORAGE_KEY = "budny_recent_merchants_v1";
 const MAX_RECENT_MERCHANTS = 5;
-
-const STRATEGY_CHIP_LABELS: Record<string, { label: string; badgeClass: string }> = {
-  BALANCED_EFFECTIVE_VALUE: { label: "⚖️ สมดุลมูลค่าจริง", badgeClass: "badge-mint" },
-  CASHBACK_FIRST: { label: "💰 เน้นเงินคืน", badgeClass: "badge-green" },
-  POINTS_FIRST: { label: "✨ เน้นพ้อยท์", badgeClass: "badge-purple" },
-  FEE_WAIVER_PUSH: { label: "🎯 ปั้นยอดเวฟ", badgeClass: "badge-promo" },
-  INSURANCE_SAFETY_FIRST: { label: "🛡️ เน้นประกัน", badgeClass: "badge-info" },
-};
 
 const UP2ME_CATEGORY_CODES = new Set([
   "UP2ME_TRAVEL",
@@ -123,6 +99,8 @@ function getInitialCondition(merchant: Merchant): ScenarioCondition {
 
 export function TabPickCard({
   payload,
+  lang,
+  onChangeLang,
   onJumpTab,
   onZoomCard,
   onOpenGreeting,
@@ -256,11 +234,12 @@ export function TabPickCard({
     [normalizedQuery]
   );
 
-  // Global Instant Search across ALL categories & aliases (search_keywords)
+  // Global Instant Search across ALL categories & aliases (search_keywords + English overrides)
   const searchResults = useMemo(() => {
     if (searchTokens.length === 0) return [];
     return payload.merchants.filter((m) => {
-      const hay = `${m.name} ${m.subtitle ?? ""} ${m.code} ${m.search_keywords ?? ""}`.toLowerCase();
+      const en = MERCHANT_EN_LABELS[m.code];
+      const hay = `${m.name} ${m.subtitle ?? ""} ${en?.name ?? ""} ${en?.subtitle ?? ""} ${m.code} ${m.search_keywords ?? ""}`.toLowerCase();
       return searchTokens.every((token) => hay.includes(token));
     });
   }, [payload.merchants, searchTokens]);
@@ -304,9 +283,12 @@ export function TabPickCard({
       groups.set(key, arr);
     }
     return Array.from(groups.entries()).sort(([a], [b]) =>
-      (PARENT_GROUP_LABELS[a] ?? a).localeCompare(PARENT_GROUP_LABELS[b] ?? b, "th")
+      (PARENT_GROUP_LABELS_I18N[a]?.[lang] ?? a).localeCompare(
+        PARENT_GROUP_LABELS_I18N[b]?.[lang] ?? b,
+        lang === "en" ? "en" : "th"
+      )
     );
-  }, [expandableMerchants]);
+  }, [expandableMerchants, lang]);
 
   const isMoreOpen = Boolean(showMoreByCategory[selectedCategoryCode]);
   const visibleMerchants = isSearchActive ? searchResults : primaryMerchants;
@@ -314,8 +296,8 @@ export function TabPickCard({
   const anyCapFull = payload.capStatuses.some((c) => c.is_cap_full);
   const birthdayActive = isBirthdayMonthActive(payload);
   const stratChip =
-    STRATEGY_CHIP_LABELS[payload.strategy.strategy_mode] ??
-    STRATEGY_CHIP_LABELS.BALANCED_EFFECTIVE_VALUE;
+    STRATEGY_CHIP_LABELS_I18N[payload.strategy.strategy_mode] ??
+    STRATEGY_CHIP_LABELS_I18N.BALANCED_EFFECTIVE_VALUE;
   const useWebImages = payload.user.ui_preferences.use_web_images;
 
   useEffect(() => {
@@ -495,7 +477,7 @@ export function TabPickCard({
           <button
             type="button"
             className="brand-logo-btn"
-            aria-label="แสดงหน้าจอต้อนรับ budny"
+            aria-label={lang === "en" ? "Open budny welcome screen" : "แสดงหน้าจอต้อนรับ budny"}
             data-action="open-greeting"
             onClick={onOpenGreeting}
           >
@@ -511,7 +493,7 @@ export function TabPickCard({
                     className="chip-btn badge-pink"
                     onClick={() => onJumpTab("strategy")}
                   >
-                    🎂 เดือนเกิด
+                    {lang === "en" ? "🎂 Birthday" : "🎂 เดือนเกิด"}
                   </button>
                 )}
                 {anyCapFull && (
@@ -520,7 +502,7 @@ export function TabPickCard({
                     className="chip-btn badge-warn"
                     onClick={() => onJumpTab("cards")}
                   >
-                    ⚠️ มีบัตรเพดานเต็ม
+                    {lang === "en" ? "⚠️ Cap full" : "⚠️ มีบัตรเพดานเต็ม"}
                   </button>
                 )}
               </div>
@@ -534,7 +516,7 @@ export function TabPickCard({
               </button>
             </div>
 
-            {/* Bottom Row (aligned to bottom beside logo): Strategy (left) & Reorder under Username (right) */}
+            {/* Bottom Row (aligned to bottom beside logo): Strategy (left) & Language + Reorder (right) */}
             <div className="header-sub-row">
               <div className="brand-row">
                 <button
@@ -543,11 +525,12 @@ export function TabPickCard({
                   data-action="jump-strategy"
                   onClick={() => onJumpTab("strategy")}
                 >
-                  {stratChip.label}
+                  {stratChip[lang]}
                 </button>
               </div>
 
               <div className="header-actions">
+                <LangSwitchPill lang={lang} onChange={onChangeLang} />
                 {isReordering ? (
                   <>
                     <button
@@ -556,7 +539,7 @@ export function TabPickCard({
                       data-action="reset-order"
                       onClick={handleResetOrder}
                     >
-                      รีเซ็ตลำดับ
+                      {lang === "en" ? "Reset" : "รีเซ็ตลำดับ"}
                     </button>
                     <button
                       type="button"
@@ -564,7 +547,7 @@ export function TabPickCard({
                       data-action="finish-reorder"
                       onClick={() => setIsReordering(false)}
                     >
-                      เสร็จสิ้น
+                      {lang === "en" ? "Done" : "เสร็จสิ้น"}
                     </button>
                   </>
                 ) : (
@@ -575,7 +558,7 @@ export function TabPickCard({
                     onClick={() => setIsReordering(true)}
                   >
                     <IconReorder size={14} />
-                    จัดเรียง
+                    {lang === "en" ? "Reorder" : "จัดเรียง"}
                   </button>
                 )}
               </div>
@@ -610,19 +593,25 @@ export function TabPickCard({
               setSearchQuery(e.target.value);
               if (e.target.value.trim()) setFocusedMerchantId(null);
             }}
-            placeholder="ค้นหาร้านค้าทุกหมวด (ไทย/Eng/ชื่อย่อ)..."
-            aria-label="ค้นหาร้านค้า"
+            placeholder={
+              lang === "en"
+                ? "Search all merchants (TH / EN / alias)..."
+                : "ค้นหาร้านค้าทุกหมวด (ไทย/Eng/ชื่อย่อ)..."
+            }
+            aria-label={lang === "en" ? "Search merchants" : "ค้นหาร้านค้า"}
             data-action="search-merchants"
           />
           {isSearchActive && (
-            <span className="search-count-badge">พบ {searchResults.length}</span>
+            <span className="search-count-badge">
+              {lang === "en" ? `${searchResults.length} found` : `พบ ${searchResults.length}`}
+            </span>
           )}
           {searchQuery.length > 0 && (
             <button
               type="button"
               className="merchant-search-clear"
               onClick={() => setSearchQuery("")}
-              aria-label="ล้างคำค้นหา"
+              aria-label={lang === "en" ? "Clear search" : "ล้างคำค้นหา"}
             >
               ×
             </button>
@@ -632,49 +621,58 @@ export function TabPickCard({
 
       {/* Pinned & Recent Merchants Row above Category Bar */}
       {(pinnedMerchants.length > 0 || recentMerchants.length > 0) && !isSearchActive && (
-        <div className="quick-merchants-bar" aria-label="ร้านค้าที่ปักหมุดและใช้งานล่าสุด">
-          {pinnedMerchants.map((m) => (
-            <div
-              key={`pin-${m.id}`}
-              className={`quick-chip is-pinned ${focusedMerchantId === m.id ? "is-active" : ""}`}
-            >
+        <div
+          className="quick-merchants-bar"
+          aria-label={lang === "en" ? "Pinned and recent merchants" : "ร้านค้าที่ปักหมุดและใช้งานล่าสุด"}
+        >
+          {pinnedMerchants.map((m) => {
+            const disp = getMerchantDisplay(m, lang);
+            return (
+              <div
+                key={`pin-${m.id}`}
+                className={`quick-chip is-pinned ${focusedMerchantId === m.id ? "is-active" : ""}`}
+              >
+                <button
+                  type="button"
+                  className="quick-chip-main"
+                  onClick={() => {
+                    const next = focusedMerchantId === m.id ? null : m.id;
+                    setFocusedMerchantId(next);
+                    if (next !== null) recordRecentMerchant(m.id);
+                  }}
+                >
+                  <span aria-hidden="true">★</span>
+                  <span>{disp.name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="quick-chip-unpin"
+                  aria-label={lang === "en" ? `Unpin ${disp.name}` : `เลิกปักหมุด ${disp.name}`}
+                  onClick={() => void onTogglePinMerchant(m.id, false)}
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
+          {recentMerchants.map((m) => {
+            const disp = getMerchantDisplay(m, lang);
+            return (
               <button
+                key={`recent-${m.id}`}
                 type="button"
-                className="quick-chip-main"
+                className={`quick-chip is-recent ${focusedMerchantId === m.id ? "is-active" : ""}`}
                 onClick={() => {
                   const next = focusedMerchantId === m.id ? null : m.id;
                   setFocusedMerchantId(next);
                   if (next !== null) recordRecentMerchant(m.id);
                 }}
               >
-                <span aria-hidden="true">★</span>
-                <span>{m.name}</span>
+                <span aria-hidden="true">🕒</span>
+                <span>{disp.name}</span>
               </button>
-              <button
-                type="button"
-                className="quick-chip-unpin"
-                aria-label={`เลิกปักหมุด ${m.name}`}
-                onClick={() => void onTogglePinMerchant(m.id, false)}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-          {recentMerchants.map((m) => (
-            <button
-              key={`recent-${m.id}`}
-              type="button"
-              className={`quick-chip is-recent ${focusedMerchantId === m.id ? "is-active" : ""}`}
-              onClick={() => {
-                const next = focusedMerchantId === m.id ? null : m.id;
-                setFocusedMerchantId(next);
-                if (next !== null) recordRecentMerchant(m.id);
-              }}
-            >
-              <span aria-hidden="true">🕒</span>
-              <span>{m.name}</span>
-            </button>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -684,7 +682,7 @@ export function TabPickCard({
           <button
             type="button"
             className="cat-scroll-btn is-left"
-            aria-label="เลื่อนหมวดหมู่ไปทางซ้าย"
+            aria-label={lang === "en" ? "Scroll categories left" : "เลื่อนหมวดหมู่ไปทางซ้าย"}
             onClick={() => scrollCategories(-260)}
           >
             ‹
@@ -693,7 +691,7 @@ export function TabPickCard({
         <nav
           ref={catBarRef}
           className="category-bar"
-          aria-label="หมวดหมู่ร้านค้า"
+          aria-label={lang === "en" ? "Merchant categories" : "หมวดหมู่ร้านค้า"}
         >
         <button
           type="button"
@@ -704,52 +702,63 @@ export function TabPickCard({
           }}
         >
           <span>✨</span>
-          <span>ทั้งหมด</span>
+          <span>{getCategoryShortLabel("ALL", "ทั้งหมด", lang)}</span>
         </button>
 
-        {mainCategories.map((cat, idx) => (
-          <div key={cat.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-            {isReordering && (
+        {mainCategories.map((cat, idx) => {
+          const shortName = getCategoryShortLabel(cat.code, cat.name, lang);
+          return (
+            <div key={cat.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              {isReordering && (
+                <button
+                  type="button"
+                  className="btn-soft btn-sm"
+                  aria-label={
+                    lang === "en"
+                      ? `Move ${shortName} left`
+                      : `เลื่อนหมวด ${shortName} ไปซ้าย`
+                  }
+                  disabled={idx === 0}
+                  onClick={() => moveCategory(idx, -1)}
+                >
+                  ‹
+                </button>
+              )}
               <button
                 type="button"
-                className="btn-soft btn-sm"
-                aria-label={`เลื่อนหมวด ${cat.name} ไปซ้าย`}
-                disabled={idx === 0}
-                onClick={() => moveCategory(idx, -1)}
+                className={`cat-pill ${selectedCategoryCode === cat.code && !focusedMerchant ? "is-active" : ""}`}
+                onClick={() => {
+                  setSelectedCategoryCode(cat.code);
+                  setFocusedMerchantId(null);
+                }}
               >
-                ‹
+                {cat.emoji && <span>{cat.emoji}</span>}
+                <span>{shortName}</span>
               </button>
-            )}
-            <button
-              type="button"
-              className={`cat-pill ${selectedCategoryCode === cat.code && !focusedMerchant ? "is-active" : ""}`}
-              onClick={() => {
-                setSelectedCategoryCode(cat.code);
-                setFocusedMerchantId(null);
-              }}
-            >
-              {cat.emoji && <span>{cat.emoji}</span>}
-              <span>{cat.name}</span>
-            </button>
-            {isReordering && (
-              <button
-                type="button"
-                className="btn-soft btn-sm"
-                aria-label={`เลื่อนหมวด ${cat.name} ไปขวา`}
-                disabled={idx === mainCategories.length - 1}
-                onClick={() => moveCategory(idx, 1)}
-              >
-                ›
-              </button>
-            )}
-          </div>
-        ))}
+              {isReordering && (
+                <button
+                  type="button"
+                  className="btn-soft btn-sm"
+                  aria-label={
+                    lang === "en"
+                      ? `Move ${shortName} right`
+                      : `เลื่อนหมวด ${shortName} ไปขวา`
+                  }
+                  disabled={idx === mainCategories.length - 1}
+                  onClick={() => moveCategory(idx, 1)}
+                >
+                  ›
+                </button>
+              )}
+            </div>
+          );
+        })}
         </nav>
         {canScrollRight && (
           <button
             type="button"
             className="cat-scroll-btn is-right"
-            aria-label="เลื่อนหมวดหมู่ไปทางขวา"
+            aria-label={lang === "en" ? "Scroll categories right" : "เลื่อนหมวดหมู่ไปทางขวา"}
             onClick={() => scrollCategories(260)}
           >
             ›
@@ -762,14 +771,15 @@ export function TabPickCard({
         {focusedMerchant && !isSearchActive && (
           <div className="grid-span-full" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <span style={{ fontSize: 13.5, color: "var(--text-secondary)", fontWeight: 600 }}>
-              กำลังแสดงร้านที่เลือก: <strong>{focusedMerchant.name}</strong>
+              {lang === "en" ? "Showing selected merchant: " : "กำลังแสดงร้านที่เลือก: "}
+              <strong>{getMerchantDisplay(focusedMerchant, lang).name}</strong>
             </span>
             <button
               type="button"
               className="btn-soft btn-sm"
               onClick={() => setFocusedMerchantId(null)}
             >
-              แสดงทั้งหมด
+              {lang === "en" ? "Show all" : "แสดงทั้งหมด"}
             </button>
           </div>
         )}
@@ -777,7 +787,9 @@ export function TabPickCard({
         {(focusedMerchant && !isSearchActive ? [focusedMerchant] : visibleMerchants).length === 0 ? (
           <div className="budny-card grid-span-full" style={{ textAlign: "center", padding: "18px 14px" }}>
             <div style={{ fontWeight: 700, fontSize: 15, color: "var(--text-primary)" }}>
-              ไม่พบร้านค้าที่ตรงกับคำค้นหา
+              {lang === "en"
+                ? "No merchants match your search"
+                : "ไม่พบร้านค้าที่ตรงกับคำค้นหา"}
             </div>
             <div
               style={{
@@ -793,7 +805,7 @@ export function TabPickCard({
                 className="btn-soft btn-sm"
                 onClick={() => setSearchQuery("")}
               >
-                ล้างคำค้นหา
+                {lang === "en" ? "Clear search" : "ล้างคำค้นหา"}
               </button>
             </div>
           </div>
@@ -808,6 +820,8 @@ export function TabPickCard({
 
           const winner = scored[0];
           const backups = scored.slice(1);
+          const hasExpandableContent = backups.length > 0 || winner.notes.length > 0;
+          const merchantDisplay = getMerchantDisplay(merchant, lang);
           const isLoungeMerchant =
             merchant.code === "AIRPORT_LOUNGE_ALL" ||
             payload.categories.find((c) => c.id === merchant.category_id)?.code ===
@@ -883,12 +897,28 @@ export function TabPickCard({
               <div className="card-header-row">
                 <div style={{ minWidth: 0 }}>
                   <div className="card-title-row">
-                    <h2 className="card-title">{merchant.name}</h2>
+                    <h2 className="card-title">{merchantDisplay.name}</h2>
                     <button
                       type="button"
                       className={`pin-merchant-btn ${isPinned ? "is-pinned" : ""}`}
-                      aria-label={isPinned ? `เลิกปักหมุด ${merchant.name}` : `ปักหมุด ${merchant.name}`}
-                      title={isPinned ? "เลิกปักหมุดร้านค้า" : "ปักหมุดร้านค้าไว้ด้านบน"}
+                      aria-label={
+                        isPinned
+                          ? lang === "en"
+                            ? `Unpin ${merchantDisplay.name}`
+                            : `เลิกปักหมุด ${merchantDisplay.name}`
+                          : lang === "en"
+                          ? `Pin ${merchantDisplay.name}`
+                          : `ปักหมุด ${merchantDisplay.name}`
+                      }
+                      title={
+                        isPinned
+                          ? lang === "en"
+                            ? "Unpin merchant"
+                            : "เลิกปักหมุดร้านค้า"
+                          : lang === "en"
+                          ? "Pin merchant to top"
+                          : "ปักหมุดร้านค้าไว้ด้านบน"
+                      }
                       data-action="toggle-pin-merchant"
                       onClick={() => {
                         recordRecentMerchant(merchant.id);
@@ -901,8 +931,16 @@ export function TabPickCard({
                       <button
                         type="button"
                         className={`reg-promo-icon-btn ${isRegHintOpen ? "is-open" : ""}`}
-                        aria-label={`มีโปรต้องลงทะเบียนที่คุ้มกว่า: ${regPromoHint.cardName}`}
-                        title={`มีโปรฯ ต้องลงทะเบียน: ${regPromoHint.cardName} (${regPromoHint.benefitLabel})`}
+                        aria-label={
+                          lang === "en"
+                            ? `Better promo requires registration: ${regPromoHint.cardName}`
+                            : `มีโปรต้องลงทะเบียนที่คุ้มกว่า: ${regPromoHint.cardName}`
+                        }
+                        title={
+                          lang === "en"
+                            ? `Registration required: ${regPromoHint.cardName} (${regPromoHint.benefitLabel})`
+                            : `มีโปรฯ ต้องลงทะเบียน: ${regPromoHint.cardName} (${regPromoHint.benefitLabel})`
+                        }
                         data-action="toggle-reg-promo-hint"
                         onClick={() =>
                           setRegHintOpenIds((prev) => ({
@@ -928,8 +966,8 @@ export function TabPickCard({
                       </button>
                     )}
                   </div>
-                  {merchant.subtitle && (
-                    <div className="card-subtitle">{merchant.subtitle}</div>
+                  {merchantDisplay.subtitle && (
+                    <div className="card-subtitle">{merchantDisplay.subtitle}</div>
                   )}
                 </div>
 
@@ -940,7 +978,11 @@ export function TabPickCard({
                         type="button"
                         className="btn-soft btn-sm"
                         disabled={idx === 0}
-                        aria-label={`เลื่อน ${merchant.name} ขึ้น`}
+                        aria-label={
+                          lang === "en"
+                            ? `Move ${merchantDisplay.name} up`
+                            : `เลื่อน ${merchantDisplay.name} ขึ้น`
+                        }
                         onClick={() => moveMerchant(idx, -1)}
                       >
                         ↑
@@ -949,17 +991,22 @@ export function TabPickCard({
                         type="button"
                         className="btn-soft btn-sm"
                         disabled={idx === list.length - 1}
-                        aria-label={`เลื่อน ${merchant.name} ลง`}
+                        aria-label={
+                          lang === "en"
+                            ? `Move ${merchantDisplay.name} down`
+                            : `เลื่อน ${merchantDisplay.name} ลง`
+                        }
                         onClick={() => moveMerchant(idx, 1)}
                       >
                         ↓
                       </button>
                     </>
-                  ) : (
+                  ) : hasExpandableContent ? (
                     <button
                       type="button"
-                      className="expand-hint-btn"
+                      className={`expand-hint-btn ${isExpanded ? "is-open" : ""}`}
                       data-action="toggle-merchant-expand"
+                      aria-expanded={isExpanded}
                       onClick={() => {
                         recordRecentMerchant(merchant.id);
                         setExpandedIds((prev) => ({
@@ -968,10 +1015,23 @@ export function TabPickCard({
                         }));
                       }}
                     >
-                      <span>{isExpanded ? "ซ่อน" : "ดูเพิ่มเติม"}</span>
-                      <IconChevron rotated={isExpanded} size={15} />
+                      {isExpanded ? (
+                        <span>{lang === "en" ? "Less" : "ย่อ"}</span>
+                      ) : backups.length > 0 ? (
+                        <>
+                          <IconCardStack size={13} />
+                          <span>
+                            {lang === "en"
+                              ? `+${backups.length} alt`
+                              : `+${backups.length} ใบ`}
+                          </span>
+                        </>
+                      ) : (
+                        <span>{lang === "en" ? "Details" : "เงื่อนไข"}</span>
+                      )}
+                      <IconChevron rotated={isExpanded} size={14} />
                     </button>
-                  )}
+                  ) : null}
                 </div>
               </div>
 
@@ -979,7 +1039,8 @@ export function TabPickCard({
                 <div className="reg-promo-callout" role="note">
                   <div className="reg-promo-callout-body">
                     <div className="reg-promo-callout-title">
-                      โปรฯ ต้องลงทะเบียน: <strong>{regPromoHint.cardName}</strong> ·{" "}
+                      {lang === "en" ? "Promo requires registration: " : "โปรฯ ต้องลงทะเบียน: "}
+                      <strong>{regPromoHint.cardName}</strong> ·{" "}
                       <span>{regPromoHint.benefitLabel}</span>
                     </div>
                     <div className="reg-promo-callout-desc">
@@ -989,7 +1050,11 @@ export function TabPickCard({
                           {" "}
                           (
                           {regPromoHint.registrationCode
-                            ? `โค้ด ${regPromoHint.registrationCode}`
+                            ? lang === "en"
+                              ? `Code ${regPromoHint.registrationCode}`
+                              : `โค้ด ${regPromoHint.registrationCode}`
+                            : lang === "en"
+                            ? "Register"
                             : "ต้องลงทะเบียน"}
                           {regPromoHint.registrationChannel
                             ? ` · ${regPromoHint.registrationChannel}`
@@ -1004,7 +1069,7 @@ export function TabPickCard({
                     className="btn-soft btn-sm reg-promo-jump-btn"
                     onClick={() => onJumpTab("cards")}
                   >
-                    ไปลงทะเบียน
+                    {lang === "en" ? "Register" : "ไปลงทะเบียน"}
                   </button>
                 </div>
               )}
@@ -1019,14 +1084,14 @@ export function TabPickCard({
                         className={`cond-pill ${cond.targetDate.startsWith("2026") ? "is-active" : ""}`}
                         onClick={() => updateCondition(merchant, { targetDate: "2026-12-17" })}
                       >
-                        เรท 2026
+                        {lang === "en" ? "2026 Rate" : "เรท 2026"}
                       </button>
                       <button
                         type="button"
                         className={`cond-pill ${cond.targetDate.startsWith("2027") ? "is-active" : ""}`}
                         onClick={() => updateCondition(merchant, { targetDate: "2027-01-05" })}
                       >
-                        เรท 2027+
+                        {lang === "en" ? "2027+ Rate" : "เรท 2027+"}
                       </button>
                     </>
                   )}
@@ -1038,14 +1103,14 @@ export function TabPickCard({
                         className={`cond-pill ${cond.isRegularPrice ? "is-active" : ""}`}
                         onClick={() => updateCondition(merchant, { isRegularPrice: true })}
                       >
-                        ราคาปกติ
+                        {lang === "en" ? "Regular price" : "ราคาปกติ"}
                       </button>
                       <button
                         type="button"
                         className={`cond-pill ${!cond.isRegularPrice ? "is-active" : ""}`}
                         onClick={() => updateCondition(merchant, { isRegularPrice: false })}
                       >
-                        สินค้าลดราคา
+                        {lang === "en" ? "Discounted" : "สินค้าลดราคา"}
                       </button>
                     </>
                   )}
@@ -1057,7 +1122,7 @@ export function TabPickCard({
                         className={`cond-pill ${cond.paymentMode === "FULL_ONLY" ? "is-active" : ""}`}
                         onClick={() => updateCondition(merchant, { paymentMode: "FULL_ONLY" })}
                       >
-                        จ่ายเต็ม
+                        {lang === "en" ? "Pay in full" : "จ่ายเต็ม"}
                       </button>
                       <button
                         type="button"
@@ -1069,7 +1134,7 @@ export function TabPickCard({
                           })
                         }
                       >
-                        ผ่อน 0%
+                        {lang === "en" ? "0% Install." : "ผ่อน 0%"}
                       </button>
                     </>
                   )}
@@ -1081,14 +1146,14 @@ export function TabPickCard({
                         className={`cond-pill ${cond.sampleSpendThb < 1000 ? "is-active" : ""}`}
                         onClick={() => updateCondition(merchant, { sampleSpendThb: 500 })}
                       >
-                        ยอด &lt; 1,000 บ.
+                        {lang === "en" ? "< ฿1,000" : "ยอด < 1,000 บ."}
                       </button>
                       <button
                         type="button"
                         className={`cond-pill ${cond.sampleSpendThb >= 1000 && cond.sampleSpendThb < 5000 ? "is-active" : ""}`}
                         onClick={() => updateCondition(merchant, { sampleSpendThb: 1000 })}
                       >
-                        &gt;= 1,000 บ.
+                        {lang === "en" ? ">= ฿1,000" : ">= 1,000 บ."}
                       </button>
                       {(merchant.code === "AIRLINES_PAYSAVE" || merchant.code === "TRAVEL_OTA_THB") && (
                         <button
@@ -1096,7 +1161,7 @@ export function TabPickCard({
                           className={`cond-pill ${cond.sampleSpendThb >= 5000 ? "is-active" : ""}`}
                           onClick={() => updateCondition(merchant, { sampleSpendThb: 5000 })}
                         >
-                          &gt;= 5,000 บ.
+                          {lang === "en" ? ">= ฿5,000" : ">= 5,000 บ."}
                         </button>
                       )}
                     </>
@@ -1109,7 +1174,7 @@ export function TabPickCard({
                         className={`cond-pill ${cond.paymentChannelCode === null ? "is-active" : ""}`}
                         onClick={() => updateCondition(merchant, { paymentChannelCode: null })}
                       >
-                        แตะ/ตัดบัตรตรง
+                        {lang === "en" ? "Direct card" : "แตะ/ตัดบัตรตรง"}
                       </button>
                       <button
                         type="button"
@@ -1118,7 +1183,7 @@ export function TabPickCard({
                           updateCondition(merchant, { paymentChannelCode: "TRUEMONEY_DIRECT" })
                         }
                       >
-                        ผ่าน TrueMoney
+                        {lang === "en" ? "Via TrueMoney" : "ผ่าน TrueMoney"}
                       </button>
                     </>
                   )}
@@ -1162,7 +1227,9 @@ export function TabPickCard({
                     </span>
 
                     {winner.isPromotedDueToCap && (
-                      <span className="benefit-badge badge-mint">👉 ใช้ใบนี้แทน</span>
+                      <span className="benefit-badge badge-mint">
+                        {lang === "en" ? "👉 Use instead" : "👉 ใช้ใบนี้แทน"}
+                      </span>
                     )}
 
                     {winner.registrationRequired && (
@@ -1172,7 +1239,11 @@ export function TabPickCard({
                         }`}
                       >
                         {winner.isRegistered
-                          ? "✓ ลงทะเบียนแล้ว"
+                          ? lang === "en"
+                            ? "✓ Registered"
+                            : "✓ ลงทะเบียนแล้ว"
+                          : lang === "en"
+                          ? `Code ${winner.registrationCode ?? "Req."}`
                           : `โค้ด ${winner.registrationCode ?? "ลงทะเบียน"}`}
                       </span>
                     )}
@@ -1189,17 +1260,32 @@ export function TabPickCard({
                         }`}
                         style={{ fontSize: 12.5 }}
                       >
-                        ใช้ไป {winnerUsage.used}/{winnerUsageCap.capValue} ครั้ง
-                        {winnerUsage.isFull
-                          ? " (ครบสิทธิ์)"
-                          : ` · เหลือ ${winnerUsageCap.capValue - winnerUsage.used}`}
+                        {lang === "en" ? (
+                          <>
+                            Used {winnerUsage.used}/{winnerUsageCap.capValue}
+                            {winnerUsage.isFull
+                              ? " (Full)"
+                              : ` · ${winnerUsageCap.capValue - winnerUsage.used} left`}
+                          </>
+                        ) : (
+                          <>
+                            ใช้ไป {winnerUsage.used}/{winnerUsageCap.capValue} ครั้ง
+                            {winnerUsage.isFull
+                              ? " (ครบสิทธิ์)"
+                              : ` · เหลือ ${winnerUsageCap.capValue - winnerUsage.used}`}
+                          </>
+                        )}
                       </span>
                       <div style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
                         <button
                           type="button"
                           className="btn-soft btn-sm"
                           disabled={winnerUsage.used <= 0 || Boolean(savingUsageKeys[winnerSavingKey])}
-                          aria-label={`ลดจำนวนครั้งที่ใช้ ${winner.walletCard.display_card_label}`}
+                          aria-label={
+                            lang === "en"
+                              ? `Decrease usage for ${winner.walletCard.display_card_label}`
+                              : `ลดจำนวนครั้งที่ใช้ ${winner.walletCard.display_card_label}`
+                          }
                           onClick={() =>
                             void saveUsageCount(
                               winner.walletCard.user_card_id,
@@ -1224,7 +1310,7 @@ export function TabPickCard({
                             )
                           }
                         >
-                          + ใช้สิทธิ์
+                          {lang === "en" ? "+ Use 1x" : "+ ใช้สิทธิ์"}
                         </button>
                       </div>
                     </div>
@@ -1234,7 +1320,7 @@ export function TabPickCard({
 
               {isLoungeMerchant && winner.notes.length > 0 && (
                 <div className="notes-box" style={{ marginTop: 10 }}>
-                  <strong>เงื่อนไขหลัก:</strong> {winner.notes[0]}
+                  <strong>{lang === "en" ? "Key terms:" : "เงื่อนไขหลัก:"}</strong> {winner.notes[0]}
                 </div>
               )}
 
@@ -1243,7 +1329,9 @@ export function TabPickCard({
                 <div className="inline-warning">
                   {merchant.is_foreign_registered && (
                     <div>
-                      ⚠️ ร้านค้าจดทะเบียนต่างประเทศ: ยอดสกุลบาทอาจถูกบัตรบางใบคิดเป็น 0%
+                      {lang === "en"
+                        ? "⚠️ Foreign-registered merchant: THB charges may earn 0% on some cards"
+                        : "⚠️ ร้านค้าจดทะเบียนต่างประเทศ: ยอดสกุลบาทอาจถูกบัตรบางใบคิดเป็น 0%"}
                     </div>
                   )}
                   {winner.warnings.map((w, i) => (
@@ -1257,7 +1345,7 @@ export function TabPickCard({
                 <div className="expanded-section">
                   {winner.notes.length > 0 && (
                     <div className="notes-box">
-                      <strong>เงื่อนไขละเอียด:</strong>
+                      <strong>{lang === "en" ? "Full terms:" : "เงื่อนไขละเอียด:"}</strong>
                       {winner.notes.map((n, i) => (
                         <div key={i} style={{ marginTop: 4 }}>
                           • {n}
@@ -1270,7 +1358,11 @@ export function TabPickCard({
                     <div>
                       <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6, color: "var(--text-secondary)" }}>
                         {isLoungeMerchant
-                          ? `ลำดับสิทธิ์บัตรที่ถืออยู่ทั้งหมด (${backups.length})`
+                          ? lang === "en"
+                            ? `Other held cards (${backups.length})`
+                            : `ลำดับสิทธิ์บัตรที่ถืออยู่ทั้งหมด (${backups.length})`
+                          : lang === "en"
+                          ? `Backup cards (${backups.length})`
                           : `บัตรทางเลือกสำรอง (${backups.length})`}
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -1350,17 +1442,32 @@ export function TabPickCard({
                                       }`}
                                       style={{ fontSize: 12 }}
                                     >
-                                      ใช้ไป {bUsage.used}/{bCap.capValue} ครั้ง
-                                      {bUsage.isFull
-                                        ? " (ครบสิทธิ์)"
-                                        : ` · เหลือ ${bCap.capValue - bUsage.used}`}
+                                      {lang === "en" ? (
+                                        <>
+                                          Used {bUsage.used}/{bCap.capValue}
+                                          {bUsage.isFull
+                                            ? " (Full)"
+                                            : ` · ${bCap.capValue - bUsage.used} left`}
+                                        </>
+                                      ) : (
+                                        <>
+                                          ใช้ไป {bUsage.used}/{bCap.capValue} ครั้ง
+                                          {bUsage.isFull
+                                            ? " (ครบสิทธิ์)"
+                                            : ` · เหลือ ${bCap.capValue - bUsage.used}`}
+                                        </>
+                                      )}
                                     </span>
                                     <div style={{ display: "inline-flex", gap: 4 }}>
                                       <button
                                         type="button"
                                         className="btn-soft btn-sm"
                                         disabled={bUsage.used <= 0 || Boolean(savingUsageKeys[bSavingKey])}
-                                        aria-label={`ลดจำนวนครั้งที่ใช้ ${b.walletCard.display_card_label}`}
+                                        aria-label={
+                                          lang === "en"
+                                            ? `Decrease usage for ${b.walletCard.display_card_label}`
+                                            : `ลดจำนวนครั้งที่ใช้ ${b.walletCard.display_card_label}`
+                                        }
                                         onClick={() =>
                                           void saveUsageCount(
                                             b.walletCard.user_card_id,
@@ -1385,7 +1492,7 @@ export function TabPickCard({
                                           )
                                         }
                                       >
-                                        + ใช้สิทธิ์
+                                        {lang === "en" ? "+ Use 1x" : "+ ใช้สิทธิ์"}
                                       </button>
                                     </div>
                                   </div>
@@ -1426,8 +1533,12 @@ export function TabPickCard({
               >
                 <span>
                   {isMoreOpen
-                    ? `ซ่อนร้านที่ร่วมโปรเพิ่มเติม (${expandableMerchants.length} ร้าน)`
-                    : `ดูร้านที่ร่วมโปรเพิ่มเติม (+${expandableMerchants.length} ร้าน)`}
+                    ? lang === "en"
+                      ? `Hide promo merchants (${expandableMerchants.length})`
+                      : `ย่อร้านร่วมโปร (${expandableMerchants.length} ร้าน)`
+                    : lang === "en"
+                    ? `Other promo merchants (+${expandableMerchants.length})`
+                    : `ร้านร่วมโปรอื่น (+${expandableMerchants.length} ร้าน)`}
                 </span>
                 <IconChevron rotated={isMoreOpen} size={15} />
               </button>
@@ -1437,9 +1548,9 @@ export function TabPickCard({
               groupedExpandable.map(([groupKey, items]) => (
                 <div key={groupKey} className="budny-card grid-span-full merchant-group-card">
                   <div className="merchant-group-heading">
-                    <span>{PARENT_GROUP_LABELS[groupKey] ?? groupKey}</span>
+                    <span>{PARENT_GROUP_LABELS_I18N[groupKey]?.[lang] ?? groupKey}</span>
                     <span className="chip-btn badge-neutral" style={{ minHeight: 24, padding: "2px 8px", fontSize: 12 }}>
-                      {items.length} ร้าน
+                      {lang === "en" ? `${items.length} places` : `${items.length} ร้าน`}
                     </span>
                   </div>
                   <div className="merchant-group-grid">
@@ -1448,6 +1559,7 @@ export function TabPickCard({
                       const scored = scoreMerchantCards(m, payload, cond);
                       const top = scored[0];
                       const isPinned = pinnedIdSet.has(m.id);
+                      const mDisp = getMerchantDisplay(m, lang);
                       return (
                         <div key={m.id} className="merchant-mini-item">
                           <div className="merchant-mini-top">
@@ -1460,15 +1572,23 @@ export function TabPickCard({
                                 window.scrollTo({ top: 0, behavior: "smooth" });
                               }}
                             >
-                              <div className="merchant-mini-name">{m.name}</div>
-                              {m.subtitle && (
-                                <div className="merchant-mini-sub">{m.subtitle}</div>
+                              <div className="merchant-mini-name">{mDisp.name}</div>
+                              {mDisp.subtitle && (
+                                <div className="merchant-mini-sub">{mDisp.subtitle}</div>
                               )}
                             </button>
                             <button
                               type="button"
                               className={`pin-merchant-btn ${isPinned ? "is-pinned" : ""}`}
-                              aria-label={isPinned ? `เลิกปักหมุด ${m.name}` : `ปักหมุด ${m.name}`}
+                              aria-label={
+                                isPinned
+                                  ? lang === "en"
+                                    ? `Unpin ${mDisp.name}`
+                                    : `เลิกปักหมุด ${mDisp.name}`
+                                  : lang === "en"
+                                  ? `Pin ${mDisp.name}`
+                                  : `ปักหมุด ${mDisp.name}`
+                              }
                               onClick={() => {
                                 recordRecentMerchant(m.id);
                                 void onTogglePinMerchant(m.id, !isPinned);

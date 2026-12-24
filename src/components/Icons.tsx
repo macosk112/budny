@@ -1,5 +1,7 @@
 "use client";
 
+import type { UiLang } from "@/lib/i18n";
+
 export function IconSparkCard({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -71,5 +73,49 @@ export function IconChevron({ rotated = false, size = 18 }: { rotated?: boolean;
     >
       <polyline points="6 9 12 15 18 9" />
     </svg>
+  );
+}
+
+export function IconCardStack({ size = 13 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2" y="7" width="15" height="11" rx="2" />
+      <path d="M7 7V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3" />
+    </svg>
+  );
+}
+
+export function LangSwitchPill({
+  lang,
+  onChange,
+}: {
+  lang: UiLang;
+  onChange: (next: UiLang) => void;
+}) {
+  const nextLang: UiLang = lang === "th" ? "en" : "th";
+  return (
+    <button
+      type="button"
+      className="lang-switch-btn"
+      role="switch"
+      aria-checked={lang === "en"}
+      aria-label={lang === "th" ? "Switch UI to English" : "สลับภาษาเป็นภาษาไทย"}
+      title={lang === "th" ? "Switch to English" : "สลับเป็นภาษาไทย"}
+      data-action="toggle-lang"
+      onClick={() => onChange(nextLang)}
+    >
+      <span className={`lang-seg ${lang === "th" ? "is-active" : ""}`}>TH</span>
+      <span className={`lang-seg ${lang === "en" ? "is-active" : ""}`}>EN</span>
+    </button>
   );
 }

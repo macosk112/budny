@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { getUiLang, type UiLang } from "@/lib/i18n";
 import type { BootstrapPayload, CapStatus, CurrencyValuation, UserStrategy, WalletCard } from "@/lib/types";
 import { CardZoomModal } from "./CardZoomModal";
 import { GreetingSplash } from "./GreetingSplash";
@@ -74,18 +75,70 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
   const [offlineFallback, setOfflineFallback] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("pick");
+  const [visitedTabs, setVisitedTabs] = useState<Record<TabId, boolean>>({
+    pick: true,
+    cards: false,
+    strategy: false,
+    guide: false,
+  });
   const [manualGreeting, setManualGreeting] = useState(false);
   const [zoomedCard, setZoomedCard] = useState<WalletCard | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const payloadRef = useRef<BootstrapPayload | null>(null);
   payloadRef.current = payload;
+  const lang: UiLang = getUiLang(payload);
+  const langRef = useRef<UiLang>("th");
+  langRef.current = lang;
+
+  const activeTabRef = useRef<TabId>("pick");
+  const visitedTabsRef = useRef<Set<TabId>>(new Set(["pick"]));
+  const tabScrollYRef = useRef<Record<TabId, number>>({
+    pick: 0,
+    cards: 0,
+    strategy: 0,
+    guide: 0,
+  });
+  const isSwitchingTabRef = useRef(false);
 
   const toastTimerRef = useRef<number | null>(null);
   const cardDebounceRef = useRef<Record<number, number>>({});
   const cardPendingPatchRef = useRef<Record<number, Record<string, unknown>>>({});
   const strategyDebounceRef = useRef<number | null>(null);
   const strategyPendingPatchRef = useRef<Record<string, unknown>>({});
+
+  useEffect(() => {
+    const onScroll = () => {
+      if (!isSwitchingTabRef.current) {
+        tabScrollYRef.current[activeTabRef.current] = window.scrollY;
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const handleSelectTab = useCallback((nextTab: TabId) => {
+    if (nextTab === activeTabRef.current) return;
+    tabScrollYRef.current[activeTabRef.current] = window.scrollY;
+    isSwitchingTabRef.current = true;
+    if (!visitedTabsRef.current.has(nextTab)) {
+      tabScrollYRef.current[nextTab] = 0;
+      visitedTabsRef.current.add(nextTab);
+      setVisitedTabs((prev) => ({ ...prev, [nextTab]: true }));
+    }
+    activeTabRef.current = nextTab;
+    setActiveTab(nextTab);
+  }, []);
+
+  useLayoutEffect(() => {
+    const targetY = tabScrollYRef.current[activeTab] ?? 0;
+    window.scrollTo(0, targetY);
+    const raf = window.requestAnimationFrame(() => {
+      window.scrollTo(0, targetY);
+      isSwitchingTabRef.current = false;
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeTab]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -121,7 +174,11 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
         setOfflineFallback(true);
       } else {
         setErrorMsg(
-          err instanceof Error ? err.message : "ไม่สามารถเชื่อมต่อ Neon Database ได้"
+          err instanceof Error
+            ? err.message
+            : langRef.current === "en"
+            ? "Could not connect to Neon Database"
+            : "ไม่สามารถเชื่อมต่อ Neon Database ได้"
         );
       }
     } finally {
@@ -175,7 +232,7 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
         setPayload(previous);
         saveCache(previous, cacheKey);
       }
-      showToast("บันทึกข้อมูลบัตรไม่สำเร็จ");
+      showToast(langRef.current === "en" ? "Failed to save card" : "บันทึกข้อมูลบัตรไม่สำเร็จ");
     }
   }
 
@@ -232,7 +289,7 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
       return;
     }
 
-    showToast("อัปเดตบัตรแล้ว");
+    showToast(langRef.current === "en" ? "Card updated" : "อัปเดตบัตรแล้ว");
     void persistCardPatch(userCardId, patch, previous);
   }
 
@@ -281,7 +338,15 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
       };
     });
 
-    showToast(isCapFull ? "ตั้งเพดานเต็มแล้ว" : "เปิดใช้เพดานปกติแล้ว");
+    showToast(
+      isCapFull
+        ? langRef.current === "en"
+          ? "Marked as cap full"
+          : "ตั้งเพดานเต็มแล้ว"
+        : langRef.current === "en"
+        ? "Cap reset to active"
+        : "เปิดใช้เพดานปกติแล้ว"
+    );
 
     try {
       const res = await fetch("/api/budny/caps", {
@@ -299,7 +364,9 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
         setPayload(previous);
         saveCache(previous, cacheKey);
       }
-      showToast("อัปเดตสถานะเพดานไม่สำเร็จ");
+      showToast(
+        langRef.current === "en" ? "Failed to update cap status" : "อัปเดตสถานะเพดานไม่สำเร็จ"
+      );
     }
   }
 
@@ -338,7 +405,15 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
       };
     });
 
-    showToast(registered ? "บันทึกการลงทะเบียนแล้ว" : "ยกเลิกสถานะลงทะเบียนแล้ว");
+    showToast(
+      registered
+        ? langRef.current === "en"
+          ? "Marked as registered"
+          : "บันทึกการลงทะเบียนแล้ว"
+        : langRef.current === "en"
+        ? "Registration cleared"
+        : "ยกเลิกสถานะลงทะเบียนแล้ว"
+    );
 
     try {
       const res = await fetch("/api/budny/registrations", {
@@ -356,7 +431,11 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
         setPayload(previous);
         saveCache(previous, cacheKey);
       }
-      showToast("อัปเดตการลงทะเบียนไม่สำเร็จ");
+      showToast(
+        langRef.current === "en"
+          ? "Failed to update registration"
+          : "อัปเดตการลงทะเบียนไม่สำเร็จ"
+      );
     }
   }
 
@@ -376,7 +455,7 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
         setPayload(previous);
         saveCache(previous, cacheKey);
       }
-      showToast("บันทึกกลยุทธ์ไม่สำเร็จ");
+      showToast(langRef.current === "en" ? "Failed to save strategy" : "บันทึกกลยุทธ์ไม่สำเร็จ");
     }
   }
 
@@ -463,7 +542,7 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
       return;
     }
 
-    showToast("บันทึกการตั้งค่าแล้ว");
+    showToast(langRef.current === "en" ? "Settings saved" : "บันทึกการตั้งค่าแล้ว");
     void persistStrategyPatch(patch, previous);
   }
 
@@ -486,7 +565,7 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
       }),
     }));
 
-    showToast("รีเซ็ตขึ้นเดือนใหม่เรียบร้อย");
+    showToast(langRef.current === "en" ? "Monthly reset complete" : "รีเซ็ตขึ้นเดือนใหม่เรียบร้อย");
 
     try {
       const res = await fetch("/api/budny/monthly-reset", {
@@ -499,7 +578,7 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
         setPayload(previous);
         saveCache(previous, cacheKey);
       }
-      showToast("รีเซ็ตไม่สำเร็จ");
+      showToast(langRef.current === "en" ? "Monthly reset failed" : "รีเซ็ตไม่สำเร็จ");
     }
   }
 
@@ -515,7 +594,15 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
       };
     });
 
-    showToast(shouldPin ? "ปักหมุดร้านค้าแล้ว" : "เลิกปักหมุดร้านค้าแล้ว");
+    showToast(
+      shouldPin
+        ? langRef.current === "en"
+          ? "Merchant pinned"
+          : "ปักหมุดร้านค้าแล้ว"
+        : langRef.current === "en"
+        ? "Merchant unpinned"
+        : "เลิกปักหมุดร้านค้าแล้ว"
+    );
 
     try {
       const res = await fetch("/api/merchants/pin", {
@@ -529,12 +616,19 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
         setPayload(previous);
         saveCache(previous, cacheKey);
       }
-      showToast("อัปเดตการปักหมุดไม่สำเร็จ");
+      showToast(
+        langRef.current === "en" ? "Failed to update pin" : "อัปเดตการปักหมุดไม่สำเร็จ"
+      );
     }
   }
 
   async function handleSavePreferences(prefPatch: Record<string, unknown>) {
     await handleUpdateStrategy({ ui_preferences: prefPatch });
+  }
+
+  async function handleChangeLang(nextLang: UiLang) {
+    langRef.current = nextLang;
+    await handleSavePreferences({ lang: nextLang });
   }
 
   async function handleSaveZoomCardImage(
@@ -551,19 +645,26 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
         isReady={!loading || Boolean(payload)}
         manualOpen={manualGreeting}
         onDismissManual={() => setManualGreeting(false)}
+        lang={lang}
       />
 
       <div className="app-shell">
         {offlineFallback && (
           <div className="inline-warning" style={{ margin: "10px 16px 0" }}>
-            📡 โหมดออฟไลน์: กำลังแสดงข้อมูลล่าสุดจากแคชในเครื่อง
+            {lang === "en"
+              ? "📡 Offline mode: showing latest cached data"
+              : "📡 โหมดออฟไลน์: กำลังแสดงข้อมูลล่าสุดจากแคชในเครื่อง"}
           </div>
         )}
 
         {errorMsg && !payload ? (
           <div className="feed-container" style={{ marginTop: 40 }}>
             <div className="budny-card" style={{ textAlign: "center" }}>
-              <h2 className="card-title">เชื่อมต่อฐานข้อมูลไม่สำเร็จ</h2>
+              <h2 className="card-title">
+                {lang === "en"
+                  ? "Database connection failed"
+                  : "เชื่อมต่อฐานข้อมูลไม่สำเร็จ"}
+              </h2>
               <div className="card-subtitle" style={{ marginTop: 6 }}>
                 {errorMsg}
               </div>
@@ -573,94 +674,119 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
                 style={{ marginTop: 14 }}
                 onClick={fetchBootstrap}
               >
-                ลองเชื่อมต่อใหม่
+                {lang === "en" ? "Retry" : "ลองเชื่อมต่อใหม่"}
               </button>
             </div>
           </div>
         ) : loading && !payload ? (
           <div className="feed-container">
             <div className="budny-card">
-              <div className="card-subtitle">กำลังโหลดข้อมูลบัตรและโปรโมชัน...</div>
+              <div className="card-subtitle">
+                {lang === "en"
+                  ? "Loading cards and promotions..."
+                  : "กำลังโหลดข้อมูลบัตรและโปรโมชัน..."}
+              </div>
             </div>
           </div>
         ) : payload ? (
           <>
-            {activeTab === "pick" && (
+            <div style={{ display: activeTab === "pick" ? "block" : "none" }}>
               <TabPickCard
                 payload={payload}
-                onJumpTab={setActiveTab}
+                lang={lang}
+                onChangeLang={handleChangeLang}
+                onJumpTab={handleSelectTab}
                 onZoomCard={setZoomedCard}
                 onOpenGreeting={() => setManualGreeting(true)}
                 onSavePreferences={handleSavePreferences}
                 onTogglePinMerchant={handleTogglePinMerchant}
               />
+            </div>
+
+            {visitedTabs.cards && (
+              <div style={{ display: activeTab === "cards" ? "block" : "none" }}>
+                <TabMyCards
+                  payload={payload}
+                  lang={lang}
+                  onChangeLang={handleChangeLang}
+                  onZoomCard={setZoomedCard}
+                  onUpdateCard={handleUpdateCard}
+                  onToggleCapFull={handleToggleCapFull}
+                  onToggleRegistration={handleToggleRegistration}
+                  onMonthlyReset={handleMonthlyReset}
+                  onToggleWebImages={(useWeb) =>
+                    handleSavePreferences({ use_web_images: useWeb })
+                  }
+                />
+              </div>
             )}
 
-            {activeTab === "cards" && (
-              <TabMyCards
-                payload={payload}
-                onZoomCard={setZoomedCard}
-                onUpdateCard={handleUpdateCard}
-                onToggleCapFull={handleToggleCapFull}
-                onToggleRegistration={handleToggleRegistration}
-                onMonthlyReset={handleMonthlyReset}
-                onToggleWebImages={(useWeb) =>
-                  handleSavePreferences({ use_web_images: useWeb })
-                }
-              />
+            {visitedTabs.strategy && (
+              <div style={{ display: activeTab === "strategy" ? "block" : "none" }}>
+                <TabStrategy
+                  payload={payload}
+                  lang={lang}
+                  onChangeLang={handleChangeLang}
+                  onUpdateStrategy={handleUpdateStrategy}
+                />
+              </div>
             )}
 
-            {activeTab === "strategy" && (
-              <TabStrategy
-                payload={payload}
-                onUpdateStrategy={handleUpdateStrategy}
-              />
+            {visitedTabs.guide && (
+              <div style={{ display: activeTab === "guide" ? "block" : "none" }}>
+                <TabGuide
+                  payload={payload}
+                  lang={lang}
+                  onChangeLang={handleChangeLang}
+                />
+              </div>
             )}
-
-            {activeTab === "guide" && <TabGuide payload={payload} />}
           </>
         ) : null}
 
         {/* Bottom Navigation */}
-        <nav className="bottom-nav" aria-label="เมนูหลัก">
+        <nav
+          className="bottom-nav"
+          aria-label={lang === "en" ? "Main navigation" : "เมนูหลัก"}
+        >
           <button
             type="button"
             className={`nav-item ${activeTab === "pick" ? "is-active" : ""}`}
             data-action="nav-pick"
-            onClick={() => setActiveTab("pick")}
+            onClick={() => handleSelectTab("pick")}
           >
             <IconSparkCard />
-            <span className="nav-label">บัตรนี้</span>
+            <span className="nav-label">{lang === "en" ? "Pick Card" : "บัตรนี้"}</span>
           </button>
 
           <button
             type="button"
             className={`nav-item ${activeTab === "cards" ? "is-active" : ""}`}
             data-action="nav-cards"
-            onClick={() => setActiveTab("cards")}
+            onClick={() => handleSelectTab("cards")}
           >
             <IconWallet />
-            <span className="nav-label">บัตรของฉัน</span>
+            <span className="nav-label">{lang === "en" ? "My Cards" : "บัตรของฉัน"}</span>
           </button>
 
           <button
             type="button"
             className={`nav-item ${activeTab === "strategy" ? "is-active" : ""}`}
             data-action="nav-strategy"
-            onClick={() => setActiveTab("strategy")}
+            onClick={() => handleSelectTab("strategy")}
           >
             <IconSliders />
-            <span className="nav-label">กลยุทธ์</span>
+            <span className="nav-label">{lang === "en" ? "Strategy" : "กลยุทธ์"}</span>
           </button>
 
           <button
             type="button"
             className={`nav-item ${activeTab === "guide" ? "is-active" : ""}`}
             data-action="nav-guide"
-            onClick={() => setActiveTab("guide")}
+            onClick={() => handleSelectTab("guide")}
           >
             <IconBookNote />
-            <span className="nav-label">เกณฑ์ &amp; โน้ต</span>
+            <span className="nav-label">{lang === "en" ? "Guide" : "เกณฑ์ & โน้ต"}</span>
           </button>
         </nav>
 
@@ -671,6 +797,7 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
             rules={payload.rules}
             capStatuses={payload.capStatuses}
             useWebImages={payload.user.ui_preferences.use_web_images}
+            lang={lang}
             onClose={() => setZoomedCard(null)}
             onSaveImageUrl={handleSaveZoomCardImage}
           />

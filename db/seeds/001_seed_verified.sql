@@ -11,9 +11,9 @@ SET search_path TO budny, public;
 INSERT INTO budny.reward_currencies (code, name, default_thb_value, points_expiry_years)
 VALUES
     ('THB_CASHBACK', 'เครดิตเงินคืน / ส่วนลดเงินบาท', 1.0000, NULL),
-    ('POINTX', 'POINTX (CardX)', 0.1000, NULL),
+    ('POINTX', 'POINTX (CardX)', 0.0900, NULL),
     ('M_POINT', 'M Point (The Mall / BBL)', 0.1250, 3),
-    ('KTC_FOREVER', 'KTC FOREVER', 0.1000, NULL),
+    ('KTC_FOREVER', 'KTC FOREVER', 0.0950, NULL),
     ('KRUNGSRI_POINT', 'Krungsri Point', 0.1000, NULL),
     ('BLUE_POINT', 'Blue+ Point', 0.2000, NULL)
 ON CONFLICT (code) DO UPDATE SET

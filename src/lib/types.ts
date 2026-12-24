@@ -26,6 +26,7 @@ export interface UiPreferences {
   category_order: string[];
   merchant_order: Record<string, string[]>;
   simulate_birthday_month: boolean;
+  lang?: "th" | "en";
 }
 
 export interface UserProfile {

@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { getCategoryShortLabel, type UiLang } from "@/lib/i18n";
 import type { BootstrapPayload, WalletCard } from "@/lib/types";
 import { CardVisual } from "./CardVisual";
-import { IconChevron } from "./Icons";
+import { IconChevron, LangSwitchPill } from "./Icons";
 
 interface TabMyCardsProps {
   payload: BootstrapPayload;
+  lang: UiLang;
+  onChangeLang: (next: UiLang) => void;
   onZoomCard: (card: WalletCard) => void;
   onUpdateCard: (
     userCardId: number,
@@ -40,8 +43,18 @@ const UP2ME_SELECTABLE_CODES = [
   "UP2ME_SHOPPING",
 ];
 
+const NETWORK_ORDER = ["VISA", "MASTERCARD", "JCB", "UNIONPAY"];
+const NETWORK_LABELS: Record<string, string> = {
+  VISA: "Visa",
+  MASTERCARD: "Mastercard",
+  JCB: "JCB",
+  UNIONPAY: "UnionPay",
+};
+
 export function TabMyCards({
   payload,
+  lang,
+  onChangeLang,
   onZoomCard,
   onUpdateCard,
   onToggleCapFull,
@@ -51,11 +64,44 @@ export function TabMyCards({
 }: TabMyCardsProps) {
   const [perksOpen, setPerksOpen] = useState<Record<number, boolean>>({});
   const [resetting, setResetting] = useState(false);
+  const [selectedNetwork, setSelectedNetwork] = useState<string>("ALL");
 
   const up2meCats = payload.categories.filter((c) =>
     UP2ME_SELECTABLE_CODES.includes(c.code)
   );
   const useWebImages = payload.user.ui_preferences.use_web_images;
+
+  const networkOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const card of payload.wallet) {
+      const key = (card.network || "").toUpperCase();
+      if (!key) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const keys = Array.from(counts.keys()).sort((a, b) => {
+      const ai = NETWORK_ORDER.indexOf(a);
+      const bi = NETWORK_ORDER.indexOf(b);
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      if (ai !== -1) return -1;
+      if (bi !== -1) return 1;
+      return a.localeCompare(b);
+    });
+    return keys.map((key) => ({
+      key,
+      label: NETWORK_LABELS[key] ?? key,
+      count: counts.get(key) ?? 0,
+    }));
+  }, [payload.wallet]);
+
+  const filteredWallet = useMemo(
+    () =>
+      selectedNetwork === "ALL"
+        ? payload.wallet
+        : payload.wallet.filter(
+            (c) => (c.network || "").toUpperCase() === selectedNetwork
+          ),
+    [payload.wallet, selectedNetwork]
+  );
 
   async function handleMonthlyResetClick() {
     setResetting(true);
@@ -70,20 +116,56 @@ export function TabMyCards({
     <div>
       <header className="sticky-header">
         <div className="header-top-row">
-          <div>
-            <h1 className="app-header-title">บัตรของฉัน</h1>
+          <div style={{ minWidth: 0 }}>
+            <h1 className="app-header-title">
+              {lang === "en" ? "My Cards" : "บัตรของฉัน"}
+            </h1>
             <div className="card-subtitle">
-              เลือกบัตรที่ถือใช้งาน ตั้งเพดานเต็ม และติดตามยอดเวฟค่าธรรมเนียม
+              {lang === "en"
+                ? "Manage active cards, reward caps, and annual fee waiver progress"
+                : "เลือกบัตรที่ถือใช้งาน ตั้งเพดานเต็ม และติดตามยอดเวฟค่าธรรมเนียม"}
             </div>
           </div>
-          <span className="chip-btn badge-mint">
-            ถือ {payload.wallet.filter((c) => c.is_owned).length}/{payload.wallet.length} ใบ
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+            <LangSwitchPill lang={lang} onChange={onChangeLang} />
+            <span className="chip-btn badge-mint">
+              {lang === "en"
+                ? `${payload.wallet.filter((c) => c.is_owned).length}/${payload.wallet.length} held`
+                : `ถือ ${payload.wallet.filter((c) => c.is_owned).length}/${payload.wallet.length} ใบ`}
+            </span>
+          </div>
         </div>
       </header>
 
+      {/* Network Filter Bar */}
+      <div
+        className="network-filter-bar"
+        role="group"
+        aria-label={lang === "en" ? "Filter by card network" : "กรองตามเครือข่ายบัตร"}
+      >
+        <button
+          type="button"
+          className={`network-pill ${selectedNetwork === "ALL" ? "is-active" : ""}`}
+          onClick={() => setSelectedNetwork("ALL")}
+        >
+          <span>{lang === "en" ? "All" : "ทั้งหมด"}</span>
+          <span className="network-pill-count">{payload.wallet.length}</span>
+        </button>
+        {networkOptions.map((net) => (
+          <button
+            key={net.key}
+            type="button"
+            className={`network-pill ${selectedNetwork === net.key ? "is-active" : ""}`}
+            onClick={() => setSelectedNetwork(net.key)}
+          >
+            <span>{net.label}</span>
+            <span className="network-pill-count">{net.count}</span>
+          </button>
+        ))}
+      </div>
+
       <main className="feed-container feed-grid-2col">
-        {payload.wallet.map((card) => {
+        {filteredWallet.map((card) => {
           const cardCapGroups = payload.capGroups.filter(
             (cg) => cg.card_id === card.card_id
           );
@@ -133,7 +215,11 @@ export function TabMyCards({
                     type="button"
                     role="switch"
                     aria-checked={card.is_owned}
-                    aria-label={`ใช้งานบัตร ${card.card_name}`}
+                    aria-label={
+                      lang === "en"
+                        ? `Use card ${card.card_name}`
+                        : `ใช้งานบัตร ${card.card_name}`
+                    }
                     className={`switch-btn ${card.is_owned ? "is-checked is-on-mint" : ""}`}
                     onClick={() =>
                       onUpdateCard(card.user_card_id, { is_owned: !card.is_owned })
@@ -142,7 +228,13 @@ export function TabMyCards({
                     <span className="switch-knob" />
                   </button>
                   <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600 }}>
-                    {card.is_owned ? "ถือใช้งาน" : "ซ่อนบัตร"}
+                    {card.is_owned
+                      ? lang === "en"
+                        ? "Active"
+                        : "ถือใช้งาน"
+                      : lang === "en"
+                      ? "Hidden"
+                      : "ซ่อนบัตร"}
                   </span>
                 </div>
               </div>
@@ -153,9 +245,13 @@ export function TabMyCards({
                   {/* Carried in physical wallet switch */}
                   <div className="counter-row">
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 15 }}>พกติดตัวในกระเป๋า</div>
+                      <div style={{ fontWeight: 600, fontSize: 15 }}>
+                        {lang === "en" ? "Carried in physical wallet" : "พกติดตัวในกระเป๋า"}
+                      </div>
                       <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                        ใช้กรองเมื่อเปิดโหมด &ldquo;เฉพาะบัตรที่พกหน้าร้าน&rdquo;
+                        {lang === "en"
+                          ? 'Used when "Carried cards only (in-store)" is enabled'
+                          : 'ใช้กรองเมื่อเปิดโหมด "เฉพาะบัตรที่พกหน้าร้าน"'}
                       </div>
                     </div>
                     <button
@@ -185,7 +281,9 @@ export function TabMyCards({
                       }}
                     >
                       <div style={{ fontWeight: 700, fontSize: 14.5 }}>
-                        สถานะเพดาน (กดเปิดเมื่อเต็มเพื่อดันบัตรสำรอง)
+                        {lang === "en"
+                          ? "Cap status (toggle on when full to promote backup card)"
+                          : "สถานะเพดาน (กดเปิดเมื่อเต็มเพื่อดันบัตรสำรอง)"}
                       </div>
                       {cardCapGroups.map((cg) => {
                         const status = payload.capStatuses.find(
@@ -199,7 +297,9 @@ export function TabMyCards({
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 14, fontWeight: 600 }}>{cg.name}</div>
                               <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
-                                เพดาน {cg.cap_value.toLocaleString()} ({cg.reset_period})
+                                {lang === "en"
+                                  ? `Cap ${cg.cap_value.toLocaleString()} (${cg.reset_period})`
+                                  : `เพดาน ${cg.cap_value.toLocaleString()} (${cg.reset_period})`}
                               </div>
                             </div>
                             <button
@@ -230,7 +330,9 @@ export function TabMyCards({
                       }}
                     >
                       <div style={{ fontWeight: 700, fontSize: 14.5, color: "var(--event-text)", marginBottom: 8 }}>
-                        หมวดหมู่ x3 (เดือนเกิด x5) ของ UP2ME
+                        {lang === "en"
+                          ? "UP2ME x3 category (x5 in birthday month)"
+                          : "หมวดหมู่ x3 (เดือนเกิด x5) ของ UP2ME"}
                       </div>
                       <div className="condition-pills" style={{ marginTop: 0 }}>
                         {up2meCats.map((cat) => (
@@ -246,7 +348,7 @@ export function TabMyCards({
                               })
                             }
                           >
-                            {cat.emoji} {cat.name.replace("UP2ME: ", "")}
+                            {cat.emoji} {getCategoryShortLabel(cat.code, cat.name, lang)}
                           </button>
                         ))}
                       </div>
@@ -267,7 +369,9 @@ export function TabMyCards({
                       }}
                     >
                       <div style={{ fontWeight: 700, fontSize: 14.5 }}>
-                        เช็กลิสต์ลงทะเบียนโปรโมชัน / สิทธิ์รายเดือน
+                        {lang === "en"
+                          ? "Promo & monthly perk registration checklist"
+                          : "เช็กลิสต์ลงทะเบียนโปรโมชัน / สิทธิ์รายเดือน"}
                       </div>
                       {regRules.map((rule) => {
                         const reg = payload.registrations.find(
@@ -284,7 +388,11 @@ export function TabMyCards({
                               </div>
                               <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
                                 {rule.registration_channel ?? "App/SMS"}{" "}
-                                {rule.registration_code ? `· โค้ด ${rule.registration_code}` : ""}
+                                {rule.registration_code
+                                  ? lang === "en"
+                                    ? `· Code ${rule.registration_code}`
+                                    : `· โค้ด ${rule.registration_code}`
+                                  : ""}
                               </div>
                             </div>
                             <button
@@ -298,7 +406,13 @@ export function TabMyCards({
                                 )
                               }
                             >
-                              {isReg ? "✓ ลงทะเบียนแล้ว" : "ติ๊กลงทะเบียน"}
+                              {isReg
+                                ? lang === "en"
+                                  ? "✓ Registered"
+                                  : "✓ ลงทะเบียนแล้ว"
+                                : lang === "en"
+                                ? "Mark registered"
+                                : "ติ๊กลงทะเบียน"}
                             </button>
                           </div>
                         );
@@ -321,7 +435,7 @@ export function TabMyCards({
                     >
                       <div className="counter-row">
                         <div style={{ fontWeight: 700, fontSize: 14.5 }}>
-                          ยอดสะสมเวฟรายปี
+                          {lang === "en" ? "Annual fee waiver tracker" : "ยอดสะสมเวฟรายปี"}
                         </div>
                         <button
                           type="button"
@@ -334,7 +448,13 @@ export function TabMyCards({
                             })
                           }
                         >
-                          {card.prioritize_for_waiver ? "🎯 ดันเวฟอยู่" : "ดันเวฟ"}
+                          {card.prioritize_for_waiver
+                            ? lang === "en"
+                              ? "🎯 Boosting"
+                              : "🎯 ดันเวฟอยู่"
+                            : lang === "en"
+                            ? "Boost"
+                            : "ดันเวฟ"}
                         </button>
                       </div>
 
@@ -344,7 +464,11 @@ export function TabMyCards({
                             <button
                               type="button"
                               className="counter-btn"
-                              aria-label="ลดยอดเวฟ 5,000 บาท"
+                              aria-label={
+                                lang === "en"
+                                  ? "Decrease waiver spend by 5,000 THB"
+                                  : "ลดยอดเวฟ 5,000 บาท"
+                              }
                               onClick={() =>
                                 onUpdateCard(card.user_card_id, {
                                   ytd_spend_thb: Math.max(0, card.ytd_spend_thb - 5000),
@@ -356,17 +480,23 @@ export function TabMyCards({
                             <div style={{ textAlign: "center" }}>
                               <div style={{ fontWeight: 700, fontSize: 15 }}>
                                 {card.ytd_spend_thb.toLocaleString()} /{" "}
-                                {card.waiver_spend_target.toLocaleString()} บ.
+                                {card.waiver_spend_target.toLocaleString()}{" "}
+                                {lang === "en" ? "THB" : "บ."}
                               </div>
                               <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
-                                คงเหลือ{" "}
-                                {(card.remaining_waiver_spend_thb ?? 0).toLocaleString()} บ. ({spendPct}%)
+                                {lang === "en"
+                                  ? `Remaining ${(card.remaining_waiver_spend_thb ?? 0).toLocaleString()} THB (${spendPct}%)`
+                                  : `คงเหลือ ${(card.remaining_waiver_spend_thb ?? 0).toLocaleString()} บ. (${spendPct}%)`}
                               </div>
                             </div>
                             <button
                               type="button"
                               className="counter-btn"
-                              aria-label="เพิ่มยอดเวฟ 5,000 บาท"
+                              aria-label={
+                                lang === "en"
+                                  ? "Increase waiver spend by 5,000 THB"
+                                  : "เพิ่มยอดเวฟ 5,000 บาท"
+                              }
                               onClick={() =>
                                 onUpdateCard(card.user_card_id, {
                                   ytd_spend_thb: card.ytd_spend_thb + 5000,
@@ -388,7 +518,11 @@ export function TabMyCards({
                             <button
                               type="button"
                               className="counter-btn"
-                              aria-label="ลดจำนวนครั้งเวฟ"
+                              aria-label={
+                                lang === "en"
+                                  ? "Decrease waiver count"
+                                  : "ลดจำนวนครั้งเวฟ"
+                              }
                               onClick={() =>
                                 onUpdateCard(card.user_card_id, {
                                   ytd_tx_count: Math.max(0, card.ytd_tx_count - 1),
@@ -399,16 +533,23 @@ export function TabMyCards({
                             </button>
                             <div style={{ textAlign: "center" }}>
                               <div style={{ fontWeight: 700, fontSize: 15 }}>
-                                {card.ytd_tx_count} / {card.waiver_tx_target} ครั้ง
+                                {card.ytd_tx_count} / {card.waiver_tx_target}{" "}
+                                {lang === "en" ? "tx" : "ครั้ง"}
                               </div>
                               <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
-                                เหลือ {card.remaining_waiver_tx_count ?? 0} ครั้ง ({txPct}%)
+                                {lang === "en"
+                                  ? `${card.remaining_waiver_tx_count ?? 0} left (${txPct}%)`
+                                  : `เหลือ ${card.remaining_waiver_tx_count ?? 0} ครั้ง (${txPct}%)`}
                               </div>
                             </div>
                             <button
                               type="button"
                               className="counter-btn"
-                              aria-label="เพิ่มจำนวนครั้งเวฟ"
+                              aria-label={
+                                lang === "en"
+                                  ? "Increase waiver count"
+                                  : "เพิ่มจำนวนครั้งเวฟ"
+                              }
                               onClick={() =>
                                 onUpdateCard(card.user_card_id, {
                                   ytd_tx_count: card.ytd_tx_count + 1,
@@ -446,16 +587,20 @@ export function TabMyCards({
                       }
                     >
                       <span style={{ fontWeight: 700, fontSize: 14.5 }}>
-                        สรุปสิทธิ์เสริม & ค่าธรรมเนียม
+                        {lang === "en" ? "Extra perks & fees" : "สรุปสิทธิ์เสริม & ค่าธรรมเนียม"}
                       </span>
                       <IconChevron rotated={Boolean(perksOpen[card.user_card_id])} size={16} />
                     </button>
                     {perksOpen[card.user_card_id] && (
                       <div className="accordion-body" style={{ padding: "10px 12px" }}>
                         <div>
-                          • ค่าธรรมเนียมรายปี:{" "}
+                          • {lang === "en" ? "Annual fee:" : "ค่าธรรมเนียมรายปี:"}{" "}
                           {card.annual_fee_thb === 0
-                            ? "ฟรีตลอดชีพ"
+                            ? lang === "en"
+                              ? "Free for life"
+                              : "ฟรีตลอดชีพ"
+                            : lang === "en"
+                            ? `฿${card.annual_fee_thb.toLocaleString()}/yr`
                             : `${card.annual_fee_thb.toLocaleString()} บ./ปี`}
                         </div>
                         {perks.map((p) => (
@@ -474,14 +619,22 @@ export function TabMyCards({
 
         {/* Lower Settings Section (Always placed at bottom of My Cards tab) */}
         <section className="budny-card grid-span-full" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <h2 className="card-title">การตั้งค่ากระเป๋าบัตรและรูปภาพ</h2>
+          <h2 className="card-title">
+            {lang === "en" ? "Wallet & Card Image Settings" : "การตั้งค่ากระเป๋าบัตรและรูปภาพ"}
+          </h2>
 
           <div className="counter-row">
             <div>
-              <div style={{ fontWeight: 600, fontSize: 15 }}>โหมดรูปหน้าบัตร</div>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>
+                {lang === "en" ? "Card face image mode" : "โหมดรูปหน้าบัตร"}
+              </div>
               <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
                 {useWebImages
-                  ? "รูปจริงจากเว็บธนาคาร (ค่าเริ่มต้น)"
+                  ? lang === "en"
+                    ? "Official bank card images (default)"
+                    : "รูปจริงจากเว็บธนาคาร (ค่าเริ่มต้น)"
+                  : lang === "en"
+                  ? "Offline SVG card fallback"
                   : "สำรองจากกราฟิกออฟไลน์ SVG"}
               </div>
             </div>
@@ -489,7 +642,7 @@ export function TabMyCards({
               type="button"
               role="switch"
               aria-checked={useWebImages}
-              aria-label="สลับโหมดรูปหน้าบัตร"
+              aria-label={lang === "en" ? "Toggle card image mode" : "สลับโหมดรูปหน้าบัตร"}
               className={`switch-btn ${useWebImages ? "is-checked is-on-mint" : ""}`}
               onClick={() => onToggleWebImages(!useWebImages)}
             >
@@ -503,7 +656,13 @@ export function TabMyCards({
             disabled={resetting}
             onClick={handleMonthlyResetClick}
           >
-            {resetting ? "กำลังรีเซ็ต..." : "🔄 รีเซ็ตขึ้นเดือนใหม่ (ล้างเพดานเต็ม & สิทธิ์รายเดือน)"}
+            {resetting
+              ? lang === "en"
+                ? "Resetting..."
+                : "กำลังรีเซ็ต..."
+              : lang === "en"
+              ? "🔄 Monthly reset (clear full caps & monthly perks)"
+              : "🔄 รีเซ็ตขึ้นเดือนใหม่ (ล้างเพดานเต็ม & สิทธิ์รายเดือน)"}
           </button>
         </section>
       </main>

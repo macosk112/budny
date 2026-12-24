@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { UiLang } from "@/lib/i18n";
 import type { ActiveCardRule, CapStatus, WalletCard } from "@/lib/types";
 import { CardVisual } from "./CardVisual";
 
@@ -9,6 +10,7 @@ interface CardZoomModalProps {
   rules: ActiveCardRule[];
   capStatuses: CapStatus[];
   useWebImages: boolean;
+  lang?: UiLang;
   onClose: () => void;
   onSaveImageUrl: (userCardId: number, url: string | null) => Promise<void>;
 }
@@ -18,6 +20,7 @@ export function CardZoomModal({
   rules,
   capStatuses,
   useWebImages,
+  lang = "th",
   onClose,
   onSaveImageUrl,
 }: CardZoomModalProps) {
@@ -57,7 +60,7 @@ export function CardZoomModal({
             </div>
           </div>
           <button type="button" className="btn-soft btn-sm" onClick={onClose}>
-            ปิด
+            {lang === "en" ? "Close" : "ปิด"}
           </button>
         </div>
 
@@ -75,16 +78,30 @@ export function CardZoomModal({
 
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
           <span className="benefit-badge badge-neutral">
-            ค่าธรรมเนียมรายปี {card.annual_fee_thb === 0 ? "ฟรีตลอดชีพ" : `${card.annual_fee_thb.toLocaleString()} บ.`}
+            {lang === "en"
+              ? `Annual Fee ${
+                  card.annual_fee_thb === 0
+                    ? "Free for life"
+                    : `฿${card.annual_fee_thb.toLocaleString()}`
+                }`
+              : `ค่าธรรมเนียมรายปี ${
+                  card.annual_fee_thb === 0
+                    ? "ฟรีตลอดชีพ"
+                    : `${card.annual_fee_thb.toLocaleString()} บ.`
+                }`}
           </span>
           {card.waiver_spend_target && (
             <span className="benefit-badge badge-info">
-              เวฟยอด {card.waiver_spend_target.toLocaleString()} บ./ปี
+              {lang === "en"
+                ? `Waiver spend ฿${card.waiver_spend_target.toLocaleString()}/yr`
+                : `เวฟยอด ${card.waiver_spend_target.toLocaleString()} บ./ปี`}
             </span>
           )}
           {card.waiver_tx_target && (
             <span className="benefit-badge badge-info">
-              เวฟ {card.waiver_tx_target} ครั้ง/ปี
+              {lang === "en"
+                ? `Waiver ${card.waiver_tx_target} tx/yr`
+                : `เวฟ ${card.waiver_tx_target} ครั้ง/ปี`}
             </span>
           )}
           <span className="benefit-badge badge-promo">
@@ -94,7 +111,9 @@ export function CardZoomModal({
 
         {cardCaps.length > 0 && (
           <div style={{ marginBottom: 14 }}>
-            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>สถานะเพดาน</div>
+            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>
+              {lang === "en" ? "Cap Status" : "สถานะเพดาน"}
+            </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {cardCaps.map((cap) => (
                 <div
@@ -110,7 +129,13 @@ export function CardZoomModal({
                   }}
                 >
                   <span>{cap.cap_group_name}</span>
-                  <strong>{cap.is_cap_full ? "เต็มเพดาน" : `${cap.cap_value.toLocaleString()}`}</strong>
+                  <strong>
+                    {cap.is_cap_full
+                      ? lang === "en"
+                        ? "Cap full"
+                        : "เต็มเพดาน"
+                      : `${cap.cap_value.toLocaleString()}`}
+                  </strong>
                 </div>
               ))}
             </div>
@@ -119,7 +144,9 @@ export function CardZoomModal({
 
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>
-            สิทธิประโยชน์และเงื่อนไขในระบบ ({cardRules.length})
+            {lang === "en"
+              ? `Benefits & Terms (${cardRules.length})`
+              : `สิทธิประโยชน์และเงื่อนไขในระบบ (${cardRules.length})`}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {cardRules.map((r) => (
@@ -143,13 +170,19 @@ export function CardZoomModal({
             htmlFor="custom-card-img-url"
             style={{ display: "block", fontSize: 14, fontWeight: 700, marginBottom: 6 }}
           >
-            URL รูปหน้าบัตรกำหนดเอง (สัดส่วน 1.586:1)
+            {lang === "en"
+              ? "Custom Card Image URL (ratio 1.586:1)"
+              : "URL รูปหน้าบัตรกำหนดเอง (สัดส่วน 1.586:1)"}
           </label>
           <div style={{ display: "flex", gap: 8 }}>
             <input
               id="custom-card-img-url"
               type="url"
-              placeholder="https://... (เว้นว่างเพื่อใช้รูปมาตรฐาน)"
+              placeholder={
+                lang === "en"
+                  ? "https://... (leave blank for default)"
+                  : "https://... (เว้นว่างเพื่อใช้รูปมาตรฐาน)"
+              }
               value={imageDraft}
               onChange={(e) => setImageDraft(e.target.value)}
               style={{
@@ -169,7 +202,13 @@ export function CardZoomModal({
               disabled={saving}
               onClick={handleSave}
             >
-              {saving ? "บันทึก..." : "บันทึก"}
+              {saving
+                ? lang === "en"
+                  ? "Saving..."
+                  : "บันทึก..."
+                : lang === "en"
+                ? "Save"
+                : "บันทึก"}
             </button>
           </div>
         </div>
