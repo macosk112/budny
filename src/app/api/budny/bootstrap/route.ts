@@ -47,6 +47,7 @@ export async function GET(req: NextRequest) {
       wallet,
       categories,
       merchants,
+      pinnedRows,
       paymentChannels,
       capGroups,
       capStatuses,
@@ -105,9 +106,17 @@ export async function GET(req: NextRequest) {
       ),
       query(
         `SELECT id, category_id, code, name, subtitle, parent_group,
-                is_foreign_registered, default_currency, mcc_code, sort_order
+                is_foreign_registered, default_currency, mcc_code, sort_order,
+                is_featured, search_keywords
          FROM budny.merchants
-         ORDER BY sort_order ASC, id ASC`
+         ORDER BY is_featured DESC, sort_order ASC, id ASC`
+      ),
+      query<{ merchant_id: number }>(
+        `SELECT merchant_id
+         FROM budny.user_pinned_merchants
+         WHERE user_id = $1
+         ORDER BY sort_order ASC, pinned_at DESC`,
+        [userId]
       ),
       query(
         `SELECT id, code, name, is_ewallet
@@ -186,6 +195,7 @@ export async function GET(req: NextRequest) {
         wallet,
         categories,
         merchants,
+        pinnedMerchantIds: pinnedRows.map((r) => Number(r.merchant_id)),
         paymentChannels,
         capGroups,
         capStatuses,

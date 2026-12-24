@@ -1233,3 +1233,227 @@ select {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Search Count Badge */
+.search-count-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--primary-text);
+  background: var(--primary-bg);
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-full);
+  padding: 1px 7px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Pinned & Recent Merchants Bar */
+.quick-merchants-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 4px 16px 0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.quick-merchants-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.quick-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.quick-chip.is-pinned {
+  background: var(--promo-bg);
+  border-color: var(--promo-border);
+  color: var(--promo-text);
+}
+
+.quick-chip.is-recent {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.quick-chip.is-active {
+  background: var(--primary-bg);
+  border-color: var(--primary-border);
+  color: var(--primary-text);
+}
+
+button.quick-chip {
+  padding: 4px 10px;
+  gap: 5px;
+  cursor: pointer;
+  min-height: 30px;
+}
+
+.quick-chip-main {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 10px;
+  min-height: 30px;
+  cursor: pointer;
+}
+
+.quick-chip-unpin {
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  font-size: 14px;
+  line-height: 1;
+  padding: 4px 8px 4px 2px;
+  cursor: pointer;
+}
+
+/* Star / Pin Toggle on Merchant Card */
+.pin-merchant-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-app);
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.pin-merchant-btn.is-pinned {
+  background: var(--promo-bg);
+  border-color: var(--promo-border);
+  color: var(--promo-text);
+}
+
+.pin-merchant-btn:active {
+  transform: scale(0.92);
+}
+
+/* Collapsible More Participating Merchants */
+.expand-more-merchants-btn {
+  width: 100%;
+  justify-content: center;
+  background: var(--bg-card);
+  border-color: var(--primary-border);
+  color: var(--primary-text);
+}
+
+.merchant-group-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.merchant-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.merchant-group-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .quick-merchants-bar {
+    padding: 6px 24px 0;
+  }
+
+  .merchant-group-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1120px) {
+  .merchant-group-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.merchant-mini-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.merchant-mini-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.merchant-mini-title-btn {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.merchant-mini-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.merchant-mini-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 1px;
+  line-height: 1.3;
+}
+
+.merchant-mini-best {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.merchant-mini-card {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}

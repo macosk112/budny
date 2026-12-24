@@ -503,6 +503,36 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
     }
   }
 
+  async function handleTogglePinMerchant(merchantId: number, shouldPin: boolean) {
+    const previous = applyOptimistic((prev) => {
+      const current = prev.pinnedMerchantIds ?? [];
+      const next = shouldPin
+        ? [merchantId, ...current.filter((id) => id !== merchantId)]
+        : current.filter((id) => id !== merchantId);
+      return {
+        ...prev,
+        pinnedMerchantIds: next,
+      };
+    });
+
+    showToast(shouldPin ? "ปักหมุดร้านค้าแล้ว" : "เลิกปักหมุดร้านค้าแล้ว");
+
+    try {
+      const res = await fetch("/api/merchants/pin", {
+        method: shouldPin ? "POST" : "DELETE",
+        headers: apiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ merchant_id: merchantId }),
+      });
+      if (!res.ok) throw new Error("Pin toggle failed");
+    } catch {
+      if (previous) {
+        setPayload(previous);
+        saveCache(previous, cacheKey);
+      }
+      showToast("อัปเดตการปักหมุดไม่สำเร็จ");
+    }
+  }
+
   async function handleSavePreferences(prefPatch: Record<string, unknown>) {
     await handleUpdateStrategy({ ui_preferences: prefPatch });
   }
@@ -562,6 +592,7 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
                 onZoomCard={setZoomedCard}
                 onOpenGreeting={() => setManualGreeting(true)}
                 onSavePreferences={handleSavePreferences}
+                onTogglePinMerchant={handleTogglePinMerchant}
               />
             )}
 

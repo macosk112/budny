@@ -24,7 +24,47 @@ interface TabPickCardProps {
     category_order?: string[];
     merchant_order?: Record<string, string[]>;
   }) => Promise<void>;
+  onTogglePinMerchant: (merchantId: number, shouldPin: boolean) => Promise<void>;
 }
+
+const CATCH_ALL_MERCHANT_CODES = new Set([
+  "GENERAL_RESTAURANT",
+  "HOSPITAL_CLINIC",
+  "GENERAL_INSURANCE",
+  "GENERAL_DOMESTIC",
+  "OTHER_DEPT_STORE",
+  "OTHER_SUPERMARKET",
+  "AIRLINES_GENERAL",
+]);
+
+const PARENT_GROUP_LABELS: Record<string, string> = {
+  AIRLINE: "สายการบิน & ขนส่ง",
+  CAFE_DESSERT: "คาเฟ่ & ของหวาน",
+  CAR_RENTAL: "รถเช่า & รับส่งสนามบิน",
+  DINING_CHIDLOM: "ร้านอาหารย่านชิดลม / เซ็นทรัล",
+  DINING_JP: "ร้านอาหารญี่ปุ่น",
+  DINING_TH_CN: "ร้านอาหารไทย & จีน",
+  DINING_VENUE: "ศูนย์อาหาร & แหล่งรวมร้าน",
+  DINING_WEST: "ร้านอาหารตะวันตก & นานาชาติ",
+  FASTFOOD: "ฟาสต์ฟู้ด",
+  FOOD_DELIVERY: "เดลิเวอรีอาหาร",
+  FURNITURE: "เฟอร์นิเจอร์ & ของแต่งบ้าน",
+  HOME_IMPROVEMENT: "วัสดุ & ซ่อมแซมบ้าน",
+  HOSPITAL: "โรงพยาบาล & ศูนย์การแพทย์",
+  HOTEL: "โรงแรม & รีสอร์ต",
+  HOTEL_DINING: "ห้องอาหารโรงแรม",
+  INSURANCE: "บริษัทประกัน",
+  OTA: "แอปจองเที่ยว & โรงแรม",
+  OVERSEAS_HK_MO: "สิทธิพิเศษฮ่องกง & มาเก๊า",
+  OVERSEAS_JP: "สิทธิพิเศษญี่ปุ่น",
+  STREAMING: "สตรีมมิ่ง & แอปบันเทิง",
+  TELCO: "เครือข่ายมือถือ & อินเทอร์เน็ต",
+  WATER_PARK: "สวนน้ำ & สถานบันเทิง",
+  OTHER: "ร้านค้าอื่นๆ ที่ร่วมโปร",
+};
+
+const RECENT_MERCHANTS_STORAGE_KEY = "budny_recent_merchants_v1";
+const MAX_RECENT_MERCHANTS = 5;
 
 const STRATEGY_CHIP_LABELS: Record<string, { label: string; badgeClass: string }> = {
   BALANCED_EFFECTIVE_VALUE: { label: "⚖️ สมดุลมูลค่าจริง", badgeClass: "badge-mint" },
@@ -87,9 +127,13 @@ export function TabPickCard({
   onZoomCard,
   onOpenGreeting,
   onSavePreferences,
+  onTogglePinMerchant,
 }: TabPickCardProps) {
   const [selectedCategoryCode, setSelectedCategoryCode] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [focusedMerchantId, setFocusedMerchantId] = useState<number | null>(null);
+  const [showMoreByCategory, setShowMoreByCategory] = useState<Record<string, boolean>>({});
+  const [recentMerchantIds, setRecentMerchantIds] = useState<number[]>([]);
   const [isReordering, setIsReordering] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
   const [regHintOpenIds, setRegHintOpenIds] = useState<Record<number, boolean>>({});
@@ -145,22 +189,127 @@ export function TabPickCard({
     payload.user.ui_preferences.merchant_order,
   ]);
 
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(RECENT_MERCHANTS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        setRecentMerchantIds(
+          parsed
+            .map((v) => Number(v))
+            .filter((n) => Number.isInteger(n) && n > 0)
+            .slice(0, MAX_RECENT_MERCHANTS)
+        );
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const recordRecentMerchant = useCallback((merchantId: number) => {
+    setRecentMerchantIds((prev) => {
+      const next = [merchantId, ...prev.filter((id) => id !== merchantId)].slice(
+        0,
+        MAX_RECENT_MERCHANTS
+      );
+      try {
+        window.localStorage.setItem(RECENT_MERCHANTS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const pinnedIdSet = useMemo(
+    () => new Set(payload.pinnedMerchantIds ?? []),
+    [payload.pinnedMerchantIds]
+  );
+
+  const merchantById = useMemo(
+    () => new Map(payload.merchants.map((m) => [m.id, m])),
+    [payload.merchants]
+  );
+
+  const pinnedMerchants = useMemo(
+    () =>
+      (payload.pinnedMerchantIds ?? [])
+        .map((id) => merchantById.get(id))
+        .filter((m): m is Merchant => Boolean(m)),
+    [payload.pinnedMerchantIds, merchantById]
+  );
+
+  const recentMerchants = useMemo(
+    () =>
+      recentMerchantIds
+        .filter((id) => !pinnedIdSet.has(id))
+        .map((id) => merchantById.get(id))
+        .filter((m): m is Merchant => Boolean(m)),
+    [recentMerchantIds, pinnedIdSet, merchantById]
+  );
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const isSearchActive = normalizedQuery.length > 0;
+  const searchTokens = useMemo(
+    () => (normalizedQuery ? normalizedQuery.split(/\s+/).filter(Boolean) : []),
+    [normalizedQuery]
+  );
 
-  const visibleMerchants = useMemo(() => {
-    if (!normalizedQuery) return orderedMerchants;
-    return orderedMerchants.filter((m) => {
-      const name = m.name.toLowerCase();
-      const subtitle = (m.subtitle ?? "").toLowerCase();
-      const code = m.code.toLowerCase();
-      return (
-        name.includes(normalizedQuery) ||
-        subtitle.includes(normalizedQuery) ||
-        code.includes(normalizedQuery)
-      );
+  // Global Instant Search across ALL categories & aliases (search_keywords)
+  const searchResults = useMemo(() => {
+    if (searchTokens.length === 0) return [];
+    return payload.merchants.filter((m) => {
+      const hay = `${m.name} ${m.subtitle ?? ""} ${m.code} ${m.search_keywords ?? ""}`.toLowerCase();
+      return searchTokens.every((token) => hay.includes(token));
     });
-  }, [orderedMerchants, normalizedQuery]);
+  }, [payload.merchants, searchTokens]);
+
+  const focusedMerchant =
+    focusedMerchantId !== null ? merchantById.get(focusedMerchantId) ?? null : null;
+
+  const isFeaturedOrCatchAll = useCallback(
+    (m: Merchant) =>
+      Boolean(m.is_featured) ||
+      CATCH_ALL_MERCHANT_CODES.has(m.code) ||
+      pinnedIdSet.has(m.id),
+    [pinnedIdSet]
+  );
+
+  const hasCustomOrder =
+    (payload.user.ui_preferences.merchant_order?.[selectedCategoryCode]?.length ?? 0) > 0;
+
+  const primaryMerchants = useMemo(() => {
+    const base = orderedMerchants.filter((m) => isFeaturedOrCatchAll(m));
+    if (hasCustomOrder) return base;
+    // Float pinned merchants to the top when no custom order overrides this category
+    return [...base].sort((a, b) => {
+      const ap = pinnedIdSet.has(a.id) ? 0 : 1;
+      const bp = pinnedIdSet.has(b.id) ? 0 : 1;
+      return ap - bp;
+    });
+  }, [orderedMerchants, isFeaturedOrCatchAll, hasCustomOrder, pinnedIdSet]);
+
+  const expandableMerchants = useMemo(
+    () => orderedMerchants.filter((m) => !isFeaturedOrCatchAll(m)),
+    [orderedMerchants, isFeaturedOrCatchAll]
+  );
+
+  const groupedExpandable = useMemo(() => {
+    const groups = new Map<string, Merchant[]>();
+    for (const m of expandableMerchants) {
+      const key = m.parent_group ?? "OTHER";
+      const arr = groups.get(key) ?? [];
+      arr.push(m);
+      groups.set(key, arr);
+    }
+    return Array.from(groups.entries()).sort(([a], [b]) =>
+      (PARENT_GROUP_LABELS[a] ?? a).localeCompare(PARENT_GROUP_LABELS[b] ?? b, "th")
+    );
+  }, [expandableMerchants]);
+
+  const isMoreOpen = Boolean(showMoreByCategory[selectedCategoryCode]);
+  const visibleMerchants = isSearchActive ? searchResults : primaryMerchants;
 
   const anyCapFull = payload.capStatuses.some((c) => c.is_cap_full);
   const birthdayActive = isBirthdayMonthActive(payload);
@@ -435,6 +584,100 @@ export function TabPickCard({
         </div>
       </header>
 
+      {/* Global Instant Search Bar (searches all categories & aliases) */}
+      <div className="merchant-search-wrap">
+        <div className="merchant-search-box">
+          <svg
+            className="merchant-search-icon"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <line x1="20" y1="20" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="search"
+            className="merchant-search-input"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              if (e.target.value.trim()) setFocusedMerchantId(null);
+            }}
+            placeholder="ค้นหาร้านค้าทุกหมวด (ไทย/Eng/ชื่อย่อ)..."
+            aria-label="ค้นหาร้านค้า"
+            data-action="search-merchants"
+          />
+          {isSearchActive && (
+            <span className="search-count-badge">พบ {searchResults.length}</span>
+          )}
+          {searchQuery.length > 0 && (
+            <button
+              type="button"
+              className="merchant-search-clear"
+              onClick={() => setSearchQuery("")}
+              aria-label="ล้างคำค้นหา"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Pinned & Recent Merchants Row above Category Bar */}
+      {(pinnedMerchants.length > 0 || recentMerchants.length > 0) && !isSearchActive && (
+        <div className="quick-merchants-bar" aria-label="ร้านค้าที่ปักหมุดและใช้งานล่าสุด">
+          {pinnedMerchants.map((m) => (
+            <div
+              key={`pin-${m.id}`}
+              className={`quick-chip is-pinned ${focusedMerchantId === m.id ? "is-active" : ""}`}
+            >
+              <button
+                type="button"
+                className="quick-chip-main"
+                onClick={() => {
+                  const next = focusedMerchantId === m.id ? null : m.id;
+                  setFocusedMerchantId(next);
+                  if (next !== null) recordRecentMerchant(m.id);
+                }}
+              >
+                <span aria-hidden="true">★</span>
+                <span>{m.name}</span>
+              </button>
+              <button
+                type="button"
+                className="quick-chip-unpin"
+                aria-label={`เลิกปักหมุด ${m.name}`}
+                onClick={() => void onTogglePinMerchant(m.id, false)}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          {recentMerchants.map((m) => (
+            <button
+              key={`recent-${m.id}`}
+              type="button"
+              className={`quick-chip is-recent ${focusedMerchantId === m.id ? "is-active" : ""}`}
+              onClick={() => {
+                const next = focusedMerchantId === m.id ? null : m.id;
+                setFocusedMerchantId(next);
+                if (next !== null) recordRecentMerchant(m.id);
+              }}
+            >
+              <span aria-hidden="true">🕒</span>
+              <span>{m.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Horizontal Category Pill Bar with Desktop Scroll Controls */}
       <div className="category-bar-wrap">
         {canScrollLeft && (
@@ -454,8 +697,11 @@ export function TabPickCard({
         >
         <button
           type="button"
-          className={`cat-pill ${selectedCategoryCode === "ALL" ? "is-active" : ""}`}
-          onClick={() => setSelectedCategoryCode("ALL")}
+          className={`cat-pill ${selectedCategoryCode === "ALL" && !focusedMerchant ? "is-active" : ""}`}
+          onClick={() => {
+            setSelectedCategoryCode("ALL");
+            setFocusedMerchantId(null);
+          }}
         >
           <span>✨</span>
           <span>ทั้งหมด</span>
@@ -476,8 +722,11 @@ export function TabPickCard({
             )}
             <button
               type="button"
-              className={`cat-pill ${selectedCategoryCode === cat.code ? "is-active" : ""}`}
-              onClick={() => setSelectedCategoryCode(cat.code)}
+              className={`cat-pill ${selectedCategoryCode === cat.code && !focusedMerchant ? "is-active" : ""}`}
+              onClick={() => {
+                setSelectedCategoryCode(cat.code);
+                setFocusedMerchantId(null);
+              }}
             >
               {cat.emoji && <span>{cat.emoji}</span>}
               <span>{cat.name}</span>
@@ -508,49 +757,24 @@ export function TabPickCard({
         )}
       </div>
 
-      {/* Compact Merchant Search Bar */}
-      <div className="merchant-search-wrap">
-        <div className="merchant-search-box">
-          <svg
-            className="merchant-search-icon"
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <line x1="20" y1="20" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            type="search"
-            className="merchant-search-input"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ค้นหาร้านค้า..."
-            aria-label="ค้นหาร้านค้า"
-            data-action="search-merchants"
-          />
-          {searchQuery.length > 0 && (
-            <button
-              type="button"
-              className="merchant-search-clear"
-              onClick={() => setSearchQuery("")}
-              aria-label="ล้างคำค้นหา"
-            >
-              ×
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* Main Feed */}
       <main className="feed-container feed-grid-merchants">
-        {visibleMerchants.length === 0 ? (
+        {focusedMerchant && !isSearchActive && (
+          <div className="grid-span-full" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <span style={{ fontSize: 13.5, color: "var(--text-secondary)", fontWeight: 600 }}>
+              กำลังแสดงร้านที่เลือก: <strong>{focusedMerchant.name}</strong>
+            </span>
+            <button
+              type="button"
+              className="btn-soft btn-sm"
+              onClick={() => setFocusedMerchantId(null)}
+            >
+              แสดงทั้งหมด
+            </button>
+          </div>
+        )}
+
+        {(focusedMerchant && !isSearchActive ? [focusedMerchant] : visibleMerchants).length === 0 ? (
           <div className="budny-card grid-span-full" style={{ textAlign: "center", padding: "18px 14px" }}>
             <div style={{ fontWeight: 700, fontSize: 15, color: "var(--text-primary)" }}>
               ไม่พบร้านค้าที่ตรงกับคำค้นหา
@@ -571,20 +795,13 @@ export function TabPickCard({
               >
                 ล้างคำค้นหา
               </button>
-              {selectedCategoryCode !== "ALL" && (
-                <button
-                  type="button"
-                  className="btn-primary-soft btn-sm"
-                  onClick={() => setSelectedCategoryCode("ALL")}
-                >
-                  ค้นหาในทุกหมวดหมู่
-                </button>
-              )}
             </div>
           </div>
         ) : (
-          visibleMerchants.map((merchant, idx) => {
-          const canReorderMerchant = isReordering && !isSearchActive;
+          (focusedMerchant && !isSearchActive ? [focusedMerchant] : visibleMerchants).map((merchant, idx, list) => {
+          const canReorderMerchant =
+            isReordering && !isSearchActive && !focusedMerchant && isFeaturedOrCatchAll(merchant);
+          const isPinned = pinnedIdSet.has(merchant.id);
           const cond = getCondition(merchant);
           const scored = scoreMerchantCards(merchant, payload, cond);
           if (scored.length === 0) return null;
@@ -667,6 +884,19 @@ export function TabPickCard({
                 <div style={{ minWidth: 0 }}>
                   <div className="card-title-row">
                     <h2 className="card-title">{merchant.name}</h2>
+                    <button
+                      type="button"
+                      className={`pin-merchant-btn ${isPinned ? "is-pinned" : ""}`}
+                      aria-label={isPinned ? `เลิกปักหมุด ${merchant.name}` : `ปักหมุด ${merchant.name}`}
+                      title={isPinned ? "เลิกปักหมุดร้านค้า" : "ปักหมุดร้านค้าไว้ด้านบน"}
+                      data-action="toggle-pin-merchant"
+                      onClick={() => {
+                        recordRecentMerchant(merchant.id);
+                        void onTogglePinMerchant(merchant.id, !isPinned);
+                      }}
+                    >
+                      {isPinned ? "★" : "☆"}
+                    </button>
                     {regPromoHint && (
                       <button
                         type="button"
@@ -718,7 +948,7 @@ export function TabPickCard({
                       <button
                         type="button"
                         className="btn-soft btn-sm"
-                        disabled={idx === visibleMerchants.length - 1}
+                        disabled={idx === list.length - 1}
                         aria-label={`เลื่อน ${merchant.name} ลง`}
                         onClick={() => moveMerchant(idx, 1)}
                       >
@@ -730,12 +960,13 @@ export function TabPickCard({
                       type="button"
                       className="expand-hint-btn"
                       data-action="toggle-merchant-expand"
-                      onClick={() =>
+                      onClick={() => {
+                        recordRecentMerchant(merchant.id);
                         setExpandedIds((prev) => ({
                           ...prev,
                           [merchant.id]: !isExpanded,
-                        }))
-                      }
+                        }));
+                      }}
                     >
                       <span>{isExpanded ? "ซ่อน" : "ดูเพิ่มเติม"}</span>
                       <IconChevron rotated={isExpanded} size={15} />
@@ -1176,6 +1407,96 @@ export function TabPickCard({
             </article>
           );
         })
+        )}
+
+        {/* Collapsible Non-Featured Participating Merchants grouped by parent_group */}
+        {!isSearchActive && !focusedMerchant && expandableMerchants.length > 0 && (
+          <>
+            <div className="grid-span-full" style={{ marginTop: 2 }}>
+              <button
+                type="button"
+                className="btn-soft expand-more-merchants-btn"
+                data-action="toggle-more-merchants"
+                onClick={() =>
+                  setShowMoreByCategory((prev) => ({
+                    ...prev,
+                    [selectedCategoryCode]: !isMoreOpen,
+                  }))
+                }
+              >
+                <span>
+                  {isMoreOpen
+                    ? `ซ่อนร้านที่ร่วมโปรเพิ่มเติม (${expandableMerchants.length} ร้าน)`
+                    : `ดูร้านที่ร่วมโปรเพิ่มเติม (+${expandableMerchants.length} ร้าน)`}
+                </span>
+                <IconChevron rotated={isMoreOpen} size={15} />
+              </button>
+            </div>
+
+            {isMoreOpen &&
+              groupedExpandable.map(([groupKey, items]) => (
+                <div key={groupKey} className="budny-card grid-span-full merchant-group-card">
+                  <div className="merchant-group-heading">
+                    <span>{PARENT_GROUP_LABELS[groupKey] ?? groupKey}</span>
+                    <span className="chip-btn badge-neutral" style={{ minHeight: 24, padding: "2px 8px", fontSize: 12 }}>
+                      {items.length} ร้าน
+                    </span>
+                  </div>
+                  <div className="merchant-group-grid">
+                    {items.map((m) => {
+                      const cond = getCondition(m);
+                      const scored = scoreMerchantCards(m, payload, cond);
+                      const top = scored[0];
+                      const isPinned = pinnedIdSet.has(m.id);
+                      return (
+                        <div key={m.id} className="merchant-mini-item">
+                          <div className="merchant-mini-top">
+                            <button
+                              type="button"
+                              className="merchant-mini-title-btn"
+                              onClick={() => {
+                                recordRecentMerchant(m.id);
+                                setFocusedMerchantId(m.id);
+                                window.scrollTo({ top: 0, behavior: "smooth" });
+                              }}
+                            >
+                              <div className="merchant-mini-name">{m.name}</div>
+                              {m.subtitle && (
+                                <div className="merchant-mini-sub">{m.subtitle}</div>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className={`pin-merchant-btn ${isPinned ? "is-pinned" : ""}`}
+                              aria-label={isPinned ? `เลิกปักหมุด ${m.name}` : `ปักหมุด ${m.name}`}
+                              onClick={() => {
+                                recordRecentMerchant(m.id);
+                                void onTogglePinMerchant(m.id, !isPinned);
+                              }}
+                            >
+                              {isPinned ? "★" : "☆"}
+                            </button>
+                          </div>
+                          {top && (
+                            <div className="merchant-mini-best">
+                              <span className="merchant-mini-card">{top.walletCard.display_card_label}</span>
+                              <span
+                                className={`benefit-badge ${
+                                  top.isExcluded ? "badge-warn" : "badge-mint"
+                                }`}
+                                style={{ fontSize: 11.5, padding: "2px 7px" }}
+                              >
+                                {top.benefitLabel}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+          </>
         )}
       </main>
     </div>

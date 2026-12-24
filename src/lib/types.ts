@@ -124,6 +124,8 @@ export interface Merchant {
   default_currency: string;
   mcc_code: string | null;
   sort_order: number;
+  is_featured?: boolean;
+  search_keywords?: string | null;
 }
 
 export interface PaymentChannel {
@@ -267,6 +269,7 @@ export interface BootstrapPayload {
   wallet: WalletCard[];
   categories: Category[];
   merchants: Merchant[];
+  pinnedMerchantIds?: number[];
   paymentChannels: PaymentChannel[];
   capGroups: CapGroup[];
   capStatuses: CapStatus[];
