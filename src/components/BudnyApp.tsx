@@ -7,9 +7,11 @@ import { CardZoomModal } from "./CardZoomModal";
 import { GreetingSplash } from "./GreetingSplash";
 import {
   IconBookNote,
+  IconCheck,
   IconSliders,
   IconSparkCard,
   IconWallet,
+  IconWifiOffline,
 } from "./Icons";
 import { TabGuide } from "./TabGuide";
 import { TabMyCards } from "./TabMyCards";
@@ -650,10 +652,13 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
 
       <div className="app-shell">
         {offlineFallback && (
-          <div className="inline-warning" style={{ margin: "10px 16px 0" }}>
-            {lang === "en"
-              ? "📡 Offline mode: showing latest cached data"
-              : "📡 โหมดออฟไลน์: กำลังแสดงข้อมูลล่าสุดจากแคชในเครื่อง"}
+          <div className="inline-warning" style={{ margin: "10px 16px 0", display: "flex", alignItems: "center", gap: 6 }}>
+            <IconWifiOffline size={16} />
+            <span>
+              {lang === "en"
+                ? "Offline mode: showing latest cached data"
+                : "โหมดออฟไลน์: กำลังแสดงข้อมูลล่าสุดจากแคชในเครื่อง"}
+            </span>
           </div>
         )}
 
@@ -806,7 +811,7 @@ export function BudnyApp({ accessToken }: BudnyAppProps = {}) {
         {/* Toast Notification */}
         {toast && (
           <div className="toast-pill" role="status" aria-live="polite">
-            <span className="toast-check">✓</span>
+            <span className="toast-check"><IconCheck size={14} /></span>
             <span>{toast}</span>
           </div>
         )}

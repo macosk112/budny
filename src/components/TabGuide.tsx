@@ -268,6 +268,19 @@ export function TabGuide({ payload, lang, onChangeLang }: TabGuideProps) {
             </div>
           )}
         </section>
+
+        <footer style={{ textAlign: "center", fontSize: 11.5, color: "var(--text-muted)", paddingTop: 4 }}>
+          Icons by{" "}
+          <a
+            href="https://streamlinehq.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: "var(--primary-text)", textDecoration: "none" }}
+          >
+            Streamline
+          </a>{" "}
+          (CC BY 4.0)
+        </footer>
       </main>
     </div>
   );

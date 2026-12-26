@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { STRATEGY_MODES_I18N, type UiLang } from "@/lib/i18n";
 import type { BootstrapPayload, ValuationMode } from "@/lib/types";
-import { IconChevron, LangSwitchPill } from "./Icons";
+import { IconBirthday, IconChevron, LangSwitchPill, StrategyDuotoneIcon } from "./Icons";
 
 interface TabStrategyProps {
   payload: BootstrapPayload;
@@ -101,8 +101,9 @@ export function TabStrategy({
                     cursor: "pointer",
                   }}
                 >
-                  <div style={{ fontWeight: 700, fontSize: 15.5 }}>
-                    {item.emoji} {copy.title}
+                  <div style={{ fontWeight: 700, fontSize: 15.5, display: "flex", alignItems: "center", gap: 7 }}>
+                    <StrategyDuotoneIcon mode={item.mode} size={17} />
+                    <span>{copy.title}</span>
                   </div>
                   <div
                     style={{
@@ -394,10 +395,13 @@ export function TabStrategy({
 
           <div className="counter-row">
             <div style={{ flex: 1, paddingRight: 8 }}>
-              <div style={{ fontWeight: 600, fontSize: 15 }}>
-                {lang === "en"
-                  ? "🎂 Simulate birthday month (UP2ME x5)"
-                  : "🎂 ทดสอบโหมดเดือนเกิด (UP2ME x5)"}
+              <div style={{ fontWeight: 600, fontSize: 15, display: "flex", alignItems: "center", gap: 6 }}>
+                <IconBirthday size={16} />
+                <span>
+                  {lang === "en"
+                    ? "Simulate birthday month (UP2ME x5)"
+                    : "ทดสอบโหมดเดือนเกิด (UP2ME x5)"}
+                </span>
               </div>
               <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
                 {lang === "en"

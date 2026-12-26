@@ -4,7 +4,14 @@ import { useMemo, useState } from "react";
 import { getCategoryShortLabel, type UiLang } from "@/lib/i18n";
 import type { BootstrapPayload, WalletCard } from "@/lib/types";
 import { CardVisual } from "./CardVisual";
-import { IconChevron, LangSwitchPill } from "./Icons";
+import {
+  CategoryDuotoneIcon,
+  IconCheck,
+  IconChevron,
+  IconRefresh,
+  IconTarget,
+  LangSwitchPill,
+} from "./Icons";
 
 interface TabMyCardsProps {
   payload: BootstrapPayload;
@@ -348,7 +355,8 @@ export function TabMyCards({
                               })
                             }
                           >
-                            {cat.emoji} {getCategoryShortLabel(cat.code, cat.name, lang)}
+                            <CategoryDuotoneIcon code={cat.code} size={16} />
+                            <span>{getCategoryShortLabel(cat.code, cat.name, lang)}</span>
                           </button>
                         ))}
                       </div>
@@ -407,9 +415,12 @@ export function TabMyCards({
                               }
                             >
                               {isReg
-                                ? lang === "en"
-                                  ? "✓ Registered"
-                                  : "✓ ลงทะเบียนแล้ว"
+                                ? (
+                                  <>
+                                    <IconCheck size={13} />
+                                    <span>{lang === "en" ? "Registered" : "ลงทะเบียนแล้ว"}</span>
+                                  </>
+                                )
                                 : lang === "en"
                                 ? "Mark registered"
                                 : "ติ๊กลงทะเบียน"}
@@ -449,9 +460,12 @@ export function TabMyCards({
                           }
                         >
                           {card.prioritize_for_waiver
-                            ? lang === "en"
-                              ? "🎯 Boosting"
-                              : "🎯 ดันเวฟอยู่"
+                            ? (
+                              <>
+                                <IconTarget size={14} />
+                                <span>{lang === "en" ? "Boosting" : "ดันเวฟอยู่"}</span>
+                              </>
+                            )
                             : lang === "en"
                             ? "Boost"
                             : "ดันเวฟ"}
@@ -660,9 +674,16 @@ export function TabMyCards({
               ? lang === "en"
                 ? "Resetting..."
                 : "กำลังรีเซ็ต..."
-              : lang === "en"
-              ? "🔄 Monthly reset (clear full caps & monthly perks)"
-              : "🔄 รีเซ็ตขึ้นเดือนใหม่ (ล้างเพดานเต็ม & สิทธิ์รายเดือน)"}
+              : (
+                <>
+                  <IconRefresh size={15} />
+                  <span>
+                    {lang === "en"
+                      ? "Monthly reset (clear full caps & monthly perks)"
+                      : "รีเซ็ตขึ้นเดือนใหม่ (ล้างเพดานเต็ม & สิทธิ์รายเดือน)"}
+                  </span>
+                </>
+              )}
           </button>
         </section>
       </main>

@@ -21,7 +21,24 @@ import type {
   WalletCard,
 } from "@/lib/types";
 import { CardVisual } from "./CardVisual";
-import { IconCardStack, IconChevron, IconReorder, LangSwitchPill } from "./Icons";
+import {
+  CategoryDuotoneIcon,
+  IconArrowRight,
+  IconBell,
+  IconBirthday,
+  IconCardStack,
+  IconCheck,
+  IconChevron,
+  IconClock,
+  IconClose,
+  IconReorder,
+  IconSearch,
+  IconStar,
+  IconUser,
+  IconWarning,
+  LangSwitchPill,
+  StrategyDuotoneIcon,
+} from "./Icons";
 
 interface TabPickCardProps {
   payload: BootstrapPayload;
@@ -493,7 +510,8 @@ export function TabPickCard({
                     className="chip-btn badge-pink"
                     onClick={() => onJumpTab("strategy")}
                   >
-                    {lang === "en" ? "🎂 Birthday" : "🎂 เดือนเกิด"}
+                    <IconBirthday size={15} />
+                    <span>{lang === "en" ? "Birthday" : "เดือนเกิด"}</span>
                   </button>
                 )}
                 {anyCapFull && (
@@ -502,7 +520,8 @@ export function TabPickCard({
                     className="chip-btn badge-warn"
                     onClick={() => onJumpTab("cards")}
                   >
-                    {lang === "en" ? "⚠️ Cap full" : "⚠️ มีบัตรเพดานเต็ม"}
+                    <IconWarning size={15} />
+                    <span>{lang === "en" ? "Cap full" : "มีบัตรเพดานเต็ม"}</span>
                   </button>
                 )}
               </div>
@@ -512,7 +531,8 @@ export function TabPickCard({
                 className="chip-btn badge-neutral header-user-chip"
                 onClick={() => onJumpTab("cards")}
               >
-                👤 {payload.user.username}
+                <IconUser size={15} />
+                <span>{payload.user.username}</span>
               </button>
             </div>
 
@@ -525,7 +545,8 @@ export function TabPickCard({
                   data-action="jump-strategy"
                   onClick={() => onJumpTab("strategy")}
                 >
-                  {stratChip[lang]}
+                  <StrategyDuotoneIcon mode={payload.strategy.strategy_mode} size={15} />
+                  <span>{stratChip[lang]}</span>
                 </button>
               </div>
 
@@ -570,21 +591,7 @@ export function TabPickCard({
       {/* Global Instant Search Bar (searches all categories & aliases) */}
       <div className="merchant-search-wrap">
         <div className="merchant-search-box">
-          <svg
-            className="merchant-search-icon"
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <line x1="20" y1="20" x2="16.65" y2="16.65" />
-          </svg>
+          <IconSearch size={15} className="merchant-search-icon" />
           <input
             type="search"
             className="merchant-search-input"
@@ -613,7 +620,7 @@ export function TabPickCard({
               onClick={() => setSearchQuery("")}
               aria-label={lang === "en" ? "Clear search" : "ล้างคำค้นหา"}
             >
-              ×
+              <IconClose size={11} />
             </button>
           )}
         </div>
@@ -641,7 +648,7 @@ export function TabPickCard({
                     if (next !== null) recordRecentMerchant(m.id);
                   }}
                 >
-                  <span aria-hidden="true">★</span>
+                  <IconStar size={13} />
                   <span>{disp.name}</span>
                 </button>
                 <button
@@ -650,7 +657,7 @@ export function TabPickCard({
                   aria-label={lang === "en" ? `Unpin ${disp.name}` : `เลิกปักหมุด ${disp.name}`}
                   onClick={() => void onTogglePinMerchant(m.id, false)}
                 >
-                  ×
+                  <IconClose size={11} />
                 </button>
               </div>
             );
@@ -668,7 +675,7 @@ export function TabPickCard({
                   if (next !== null) recordRecentMerchant(m.id);
                 }}
               >
-                <span aria-hidden="true">🕒</span>
+                <IconClock size={13} />
                 <span>{disp.name}</span>
               </button>
             );
@@ -685,7 +692,7 @@ export function TabPickCard({
             aria-label={lang === "en" ? "Scroll categories left" : "เลื่อนหมวดหมู่ไปทางซ้าย"}
             onClick={() => scrollCategories(-260)}
           >
-            ‹
+            <IconChevron size={15} rotateDeg={90} />
           </button>
         )}
         <nav
@@ -701,7 +708,7 @@ export function TabPickCard({
             setFocusedMerchantId(null);
           }}
         >
-          <span>✨</span>
+          <CategoryDuotoneIcon code="ALL" size={16} />
           <span>{getCategoryShortLabel("ALL", "ทั้งหมด", lang)}</span>
         </button>
 
@@ -721,7 +728,7 @@ export function TabPickCard({
                   disabled={idx === 0}
                   onClick={() => moveCategory(idx, -1)}
                 >
-                  ‹
+                  <IconChevron size={15} rotateDeg={90} />
                 </button>
               )}
               <button
@@ -732,7 +739,7 @@ export function TabPickCard({
                   setFocusedMerchantId(null);
                 }}
               >
-                {cat.emoji && <span>{cat.emoji}</span>}
+                <CategoryDuotoneIcon code={cat.code} size={16} />
                 <span>{shortName}</span>
               </button>
               {isReordering && (
@@ -747,7 +754,7 @@ export function TabPickCard({
                   disabled={idx === mainCategories.length - 1}
                   onClick={() => moveCategory(idx, 1)}
                 >
-                  ›
+                  <IconChevron size={15} rotateDeg={-90} />
                 </button>
               )}
             </div>
@@ -761,7 +768,7 @@ export function TabPickCard({
             aria-label={lang === "en" ? "Scroll categories right" : "เลื่อนหมวดหมู่ไปทางขวา"}
             onClick={() => scrollCategories(260)}
           >
-            ›
+            <IconChevron size={15} rotateDeg={-90} />
           </button>
         )}
       </div>
@@ -925,7 +932,7 @@ export function TabPickCard({
                         void onTogglePinMerchant(merchant.id, !isPinned);
                       }}
                     >
-                      {isPinned ? "★" : "☆"}
+                      <IconStar size={14} style={{ opacity: isPinned ? 1 : 0.38 }} />
                     </button>
                     {regPromoHint && (
                       <button
@@ -949,20 +956,7 @@ export function TabPickCard({
                           }))
                         }
                       >
-                        <svg
-                          width="13"
-                          height="13"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                        </svg>
+                        <IconBell size={14} />
                       </button>
                     )}
                   </div>
@@ -1228,7 +1222,8 @@ export function TabPickCard({
 
                     {winner.isPromotedDueToCap && (
                       <span className="benefit-badge badge-mint">
-                        {lang === "en" ? "👉 Use instead" : "👉 ใช้ใบนี้แทน"}
+                        <IconArrowRight size={13} />
+                        <span>{lang === "en" ? "Use instead" : "ใช้ใบนี้แทน"}</span>
                       </span>
                     )}
 
@@ -1239,9 +1234,12 @@ export function TabPickCard({
                         }`}
                       >
                         {winner.isRegistered
-                          ? lang === "en"
-                            ? "✓ Registered"
-                            : "✓ ลงทะเบียนแล้ว"
+                          ? (
+                            <>
+                              <IconCheck size={13} />
+                              <span>{lang === "en" ? "Registered" : "ลงทะเบียนแล้ว"}</span>
+                            </>
+                          )
                           : lang === "en"
                           ? `Code ${winner.registrationCode ?? "Req."}`
                           : `โค้ด ${winner.registrationCode ?? "ลงทะเบียน"}`}
@@ -1328,10 +1326,13 @@ export function TabPickCard({
               {(winner.warnings.length > 0 || merchant.is_foreign_registered) && (
                 <div className="inline-warning">
                   {merchant.is_foreign_registered && (
-                    <div>
-                      {lang === "en"
-                        ? "⚠️ Foreign-registered merchant: THB charges may earn 0% on some cards"
-                        : "⚠️ ร้านค้าจดทะเบียนต่างประเทศ: ยอดสกุลบาทอาจถูกบัตรบางใบคิดเป็น 0%"}
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <IconWarning size={14} />
+                      <span>
+                        {lang === "en"
+                          ? "Foreign-registered merchant: THB charges may earn 0% on some cards"
+                          : "ร้านค้าจดทะเบียนต่างประเทศ: ยอดสกุลบาทอาจถูกบัตรบางใบคิดเป็น 0%"}
+                      </span>
                     </div>
                   )}
                   {winner.warnings.map((w, i) => (
@@ -1594,7 +1595,7 @@ export function TabPickCard({
                                 void onTogglePinMerchant(m.id, !isPinned);
                               }}
                             >
-                              {isPinned ? "★" : "☆"}
+                              <IconStar size={14} style={{ opacity: isPinned ? 1 : 0.38 }} />
                             </button>
                           </div>
                           {top && (

@@ -12,34 +12,61 @@
   --text-secondary: #607080;
   --text-muted: #8594A2;
 
-  /* Semantic Pastel Badges */
+  /* Semantic Pastel Badges (canonical aliases + existing budny names) */
   --primary-bg: #E2F2EE;
   --primary-text: #146356;
   --primary-border: #B9DFD5;
+  --mint-bg: #E2F2EE;
+  --mint-text: #146356;
+  --mint-border: #B9DFD5;
 
   --success-bg: #E5F5EC;
   --success-text: #176B45;
   --success-border: #C1E6D2;
+  --green-bg: #E5F5EC;
+  --green-text: #176B45;
+  --green-border: #C1E6D2;
 
   --accent-bg: #EFEAFB;
   --accent-text: #553C9A;
   --accent-border: #D8CCF5;
+  --purple-bg: #EFEAFB;
+  --purple-text: #553C9A;
+  --purple-border: #D8CCF5;
 
   --promo-bg: #FFF1E2;
   --promo-text: #A85116;
   --promo-border: #F5D8B8;
+  --orange-bg: #FFF1E2;
+  --orange-text: #A85116;
+  --orange-border: #F5D8B8;
 
   --info-bg: #E9F2FB;
   --info-text: #1D5A8A;
   --info-border: #C8DEF4;
+  --blue-bg: #E9F2FB;
+  --blue-text: #1D5A8A;
+  --blue-border: #C8DEF4;
 
   --warn-bg: #FDECEC;
   --warn-text: #B4232C;
   --warn-border: #F5C6C9;
+  --red-bg: #FDECEC;
+  --red-text: #B4232C;
+  --red-border: #F5C6C9;
 
   --event-bg: #FCEBF4;
   --event-text: #A32C68;
   --event-border: #F3C4DC;
+  --pink-bg: #FCEBF4;
+  --pink-text: #A32C68;
+  --pink-border: #F3C4DC;
+
+  /* Streamline Ultimate Duotone Defaults (Mint) */
+  --duotone-stroke: #146356;
+  --duotone-fill: #B9DFD5;
+  --duotone-fill-soft: #E2F2EE;
+  --duotone-highlight: #FFFFFF;
 
   /* Radius */
   --radius-sm: 8px;
@@ -1569,4 +1596,51 @@ button.quick-chip {
   .network-filter-bar {
     padding: 12px 24px 2px;
   }
+}
+
+/* Streamline Ultimate Duotone Semantic Contexts */
+.badge-mint, .cat-pill.is-active, .cond-pill.is-active, .nav-item.is-active {
+  --duotone-stroke: #146356;
+  --duotone-fill: #B9DFD5;
+  --duotone-fill-soft: #E2F2EE;
+}
+.badge-green {
+  --duotone-stroke: #176B45;
+  --duotone-fill: #C1E6D2;
+  --duotone-fill-soft: #E5F5EC;
+}
+.badge-purple {
+  --duotone-stroke: #553C9A;
+  --duotone-fill: #D8CCF5;
+  --duotone-fill-soft: #EFEAFB;
+}
+.badge-promo {
+  --duotone-stroke: #A85116;
+  --duotone-fill: #F5D8B8;
+  --duotone-fill-soft: #FFF1E2;
+}
+.badge-info {
+  --duotone-stroke: #1D5A8A;
+  --duotone-fill: #C8DEF4;
+  --duotone-fill-soft: #E9F2FB;
+}
+.badge-warn, .inline-warning {
+  --duotone-stroke: #B4232C;
+  --duotone-fill: #F5C6C9;
+  --duotone-fill-soft: #FDECEC;
+}
+.badge-pink {
+  --duotone-stroke: #A32C68;
+  --duotone-fill: #F3C4DC;
+  --duotone-fill-soft: #FCEBF4;
+}
+.badge-neutral, .cat-pill:not(.is-active), .nav-item:not(.is-active), .btn-soft:not(.badge-mint) {
+  --duotone-stroke: #607080;
+  --duotone-fill: #D5E0DC;
+  --duotone-fill-soft: #EEF3F1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .greeting-light-sweep { animation: none; opacity: 0; }
+  * { transition-duration: 0.01ms !important; }
 }

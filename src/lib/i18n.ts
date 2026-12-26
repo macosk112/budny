@@ -228,28 +228,28 @@ export const STRATEGY_CHIP_LABELS_I18N: Record<
   { th: string; en: string; badgeClass: string }
 > = {
   BALANCED_EFFECTIVE_VALUE: {
-    th: "⚖️ สมดุลมูลค่าจริง",
-    en: "⚖️ Balanced Value",
+    th: "สมดุลมูลค่าจริง",
+    en: "Balanced Value",
     badgeClass: "badge-mint",
   },
   CASHBACK_FIRST: {
-    th: "💰 เน้นเงินคืน",
-    en: "💰 Cashback First",
+    th: "เน้นเงินคืน",
+    en: "Cashback First",
     badgeClass: "badge-green",
   },
   POINTS_FIRST: {
-    th: "✨ เน้นพ้อยท์",
-    en: "✨ Points First",
+    th: "เน้นพ้อยท์",
+    en: "Points First",
     badgeClass: "badge-purple",
   },
   FEE_WAIVER_PUSH: {
-    th: "🎯 ปั้นยอดเวฟ",
-    en: "🎯 Fee Waiver Push",
+    th: "ปั้นยอดเวฟ",
+    en: "Fee Waiver Push",
     badgeClass: "badge-promo",
   },
   INSURANCE_SAFETY_FIRST: {
-    th: "🛡️ เน้นประกัน",
-    en: "🛡️ Insurance First",
+    th: "เน้นประกัน",
+    en: "Insurance First",
     badgeClass: "badge-info",
   },
 };
